@@ -1,0 +1,20 @@
+# 生产：与 MySQL 容器同机部署，通过环境变量或外部配置注入凭据
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:novel_community}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USER:novel}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 4
+      connection-timeout: 10000
+
+app:
+  upload-dir: /var/www/booktalk/uploads
+
+logging:
+  file:
+    name: /home/ubuntu/booktalk/logs/booktalk.log
+  level:
+    com.example.booktalk: info

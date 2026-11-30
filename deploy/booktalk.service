@@ -1,0 +1,19 @@
+[Unit]
+Description=BookTalk novel community backend
+After=network.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/booktalk
+EnvironmentFile=-/home/ubuntu/booktalk/.env
+ExecStart=/usr/bin/java -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai -jar /home/ubuntu/booktalk/app.jar --spring.profiles.active=prod
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/ubuntu/booktalk/logs/stdout.log
+StandardError=append:/home/ubuntu/booktalk/logs/stderr.log
+
+[Install]
+WantedBy=multi-user.target

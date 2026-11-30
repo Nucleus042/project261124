@@ -1,0 +1,134 @@
+package com.example.booktalk.modules.admin.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.example.booktalk.modules.admin.vo.StatsVO;
+import com.example.booktalk.modules.book.entity.Book;
+import com.example.booktalk.modules.book.mapper.BookMapper;
+import com.example.booktalk.modules.book.service.BookService;
+import com.example.booktalk.modules.booklist.entity.BookList;
+import com.example.booktalk.modules.booklist.mapper.BookListMapper;
+import com.example.booktalk.modules.forum.entity.Post;
+import com.example.booktalk.modules.forum.mapper.PostMapper;
+import com.example.booktalk.modules.recommend.entity.Recommend;
+import com.example.booktalk.modules.recommend.mapper.RecommendMapper;
+import com.example.booktalk.modules.report.entity.Report;
+import com.example.booktalk.modules.report.mapper.ReportMapper;
+import com.example.booktalk.modules.review.entity.Review;
+import com.example.booktalk.modules.review.mapper.ReviewMapper;
+import com.example.booktalk.modules.user.entity.User;
+import com.example.booktalk.modules.user.mapper.UserMapper;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class StatsService {
+
+    private final UserMapper userMapper;
+    private final BookMapper bookMapper;
+    private final ReviewMapper reviewMapper;
+    private final PostMapper postMapper;
+    private final BookListMapper bookListMapper;
+    private final RecommendMapper recommendMapper;
+    private final ReportMapper reportMapper;
+    private final BookService bookService;
+
+    public StatsService(UserMapper userMapper, BookMapper bookMapper, ReviewMapper reviewMapper,
+                        PostMapper postMapper, BookListMapper bookListMapper,
+                        RecommendMapper recommendMapper, ReportMapper reportMapper,
+                        BookService bookService) {
+        this.userMapper = userMapper;
+        this.bookMapper = bookMapper;
+        this.reviewMapper = reviewMapper;
+        this.postMapper = postMapper;
+        this.bookListMapper = bookListMapper;
+        this.recommendMapper = recommendMapper;
+        this.reportMapper = reportMapper;
+        this.bookService = bookService;
+    }
+
+    public StatsVO stats() {
+        StatsVO vo = new StatsVO();
+        vo.setTotalUsers(count(userMapper.selectCount(null)));
+        vo.setTotalBooks(count(bookMapper.selectCount(new LambdaQueryWrapper<Book>().eq(Book::getStatus, 1))));
+        vo.setTotalReviews(count(reviewMapper.selectCount(new LambdaQueryWrapper<Review>().eq(Review::getStatus, 1))));
+        vo.setTotalPosts(count(postMapper.selectCount(new LambdaQueryWrapper<Post>().eq(Post::getStatus, 1))));
+        vo.setTotalBookLists(count(bookListMapper.selectCount(new LambdaQueryWrapper<BookList>().eq(BookList::getIsPublic, 1))));
+
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        vo.setTodayNewUsers(count(userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ge(User::getCreateTime, todayStart))));
+        vo.setTodayNewReviews(count(reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
+                .ge(Review::getCreateTime, todayStart))));
+        vo.setPendingRecommends(count(recommendMapper.selectCount(new LambdaQueryWrapper<Recommend>()
+                .eq(Recommend::getStatus, 0))));
+        vo.setPendingReports(count(reportMapper.selectCount(new LambdaQueryWrapper<Report>()
+                .eq(Report::getStatus, 0))));
+        vo.setHotBooks(bookService.hot(5));
+        vo.setWeeklyTrend(trend());
+        return vo;
+    }
+
+    /** 前台首页展示的公开统计 */
+    public java.util.Map<String, Object> summary() {
+        java.util.Map<String, Object> data = new java.util.HashMap<>();
+        data.put("books", count(bookMapper.selectCount(new LambdaQueryWrapper<Book>().eq(Book::getStatus, 1))));
+        data.put("reviews", count(reviewMapper.selectCount(new LambdaQueryWrapper<Review>().eq(Review::getStatus, 1))));
+        data.put("posts", count(postMapper.selectCount(new LambdaQueryWrapper<Post>().eq(Post::getStatus, 1))));
+        data.put("users", count(userMapper.selectCount(null)));
+        data.put("bookLists", count(bookListMapper.selectCount(new LambdaQueryWrapper<BookList>().eq(BookList::getIsPublic, 1))));
+        return data;
+    }
+    /** 近 7 天的用户、书评、帖子新增量 */
+    private List<Map<String, Object>> trend() {
+        LocalDate start = LocalDate.now().minusDays(6);
+        LocalDateTime startTime = start.atStartOfDay();
+
+        Map<String, Long> users = daily(userMapper.selectMaps(new QueryWrapper<User>()
+                .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .ge("create_time", startTime)
+                .groupBy("DATE(create_time)")));
+        Map<String, Long> reviews = daily(reviewMapper.selectMaps(new QueryWrapper<Review>()
+                .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .ge("create_time", startTime)
+                .groupBy("DATE(create_time)")));
+        Map<String, Long> posts = daily(postMapper.selectMaps(new QueryWrapper<Post>()
+                .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .ge("create_time", startTime)
+                .groupBy("DATE(create_time)")));
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            String date = start.plusDays(i).toString();
+            Map<String, Object> row = new HashMap<>();
+            row.put("date", date);
+            row.put("users", users.getOrDefault(date, 0L));
+            row.put("reviews", reviews.getOrDefault(date, 0L));
+            row.put("posts", posts.getOrDefault(date, 0L));
+            result.add(row);
+        }
+        return result;
+    }
+
+    private Map<String, Long> daily(List<Map<String, Object>> rows) {
+        Map<String, Long> map = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            Object date = row.get("d");
+            Object count = row.get("c");
+            if (date != null && count != null) {
+                map.put(date.toString(), Long.parseLong(count.toString()));
+            }
+        }
+        return map;
+    }
+
+    private long count(Long value) {
+        return value == null ? 0 : value;
+    }
+}
