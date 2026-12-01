@@ -18,6 +18,7 @@ public class BookDTO {
     @Size(max = 5000, message = "简介不能超过 5000 个字符")
     private String intro;
 
+    @Size(max = 255, message = "封面地址不能超过 255 个字符")
     private String cover;
     private Long categoryId;
 

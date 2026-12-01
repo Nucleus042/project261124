@@ -10,6 +10,7 @@ import com.example.booktalk.modules.booklist.entity.BookList;
 import com.example.booktalk.modules.booklist.mapper.BookListItemMapper;
 import com.example.booktalk.modules.booklist.mapper.BookListMapper;
 import com.example.booktalk.modules.booklist.mapper.BookListSubscribeMapper;
+import com.example.booktalk.modules.point.service.PointService;
 import com.example.booktalk.modules.user.service.UserService;
 import com.example.booktalk.security.SecurityUtils;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,8 @@ class BookListServiceTest {
     private BookMapper bookMapper;
     @Mock
     private UserService userService;
+    @Mock
+    private PointService pointService;
     @Spy
     private ContentGuard contentGuard = new ContentGuard("");
 

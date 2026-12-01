@@ -2,12 +2,15 @@ package com.example.booktalk.modules.forum.service;
 
 import com.example.booktalk.MybatisTestSupport;
 import com.example.booktalk.common.ContentGuard;
+import com.example.booktalk.modules.admin.service.AdminLogService;
 import com.example.booktalk.modules.forum.entity.Post;
 import com.example.booktalk.modules.forum.entity.Reply;
 import com.example.booktalk.modules.forum.mapper.ForumBoardMapper;
 import com.example.booktalk.modules.forum.mapper.PostLikeMapper;
 import com.example.booktalk.modules.forum.mapper.PostMapper;
 import com.example.booktalk.modules.forum.mapper.ReplyMapper;
+import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
 import com.example.booktalk.modules.user.service.UserService;
 import com.example.booktalk.security.SecurityUtils;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,6 +44,12 @@ class ForumServiceTest {
     private PostLikeMapper postLikeMapper;
     @Mock
     private UserService userService;
+    @Mock
+    private PointService pointService;
+    @Mock
+    private NotificationService notificationService;
+    @Mock
+    private AdminLogService adminLogService;
     @Spy
     private ContentGuard contentGuard = new ContentGuard("");
 

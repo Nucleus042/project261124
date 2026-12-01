@@ -16,51 +16,53 @@
       <span class="muted tiny">共 {{ total }} 位用户</span>
     </div>
 
-    <el-table v-loading="loading" :data="users" stripe>
-      <el-table-column label="用户" min-width="200">
-        <template #default="{ row }">
-          <div class="flex">
-            <el-avatar :size="32" :src="row.avatar || undefined">{{ firstChar(row.nickname) }}</el-avatar>
-            <div>
-              <div>{{ row.nickname }}</div>
-              <div class="muted tiny">@{{ row.username }}</div>
+    <div class="admin-table-card">
+      <el-table v-loading="loading" :data="users" stripe>
+        <el-table-column label="用户" min-width="200">
+          <template #default="{ row }">
+            <div class="flex">
+              <el-avatar :size="32" :src="row.avatar || undefined">{{ firstChar(row.nickname) }}</el-avatar>
+              <div>
+                <div>{{ row.nickname }}</div>
+                <div class="muted tiny">@{{ row.username }}</div>
+              </div>
             </div>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="email" label="邮箱" min-width="180">
-        <template #default="{ row }">{{ row.email || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="角色" width="150">
-        <template #default="{ row }">
-          <el-select
-            :model-value="row.role"
-            size="small"
-            :disabled="row.id === store.userInfo?.id"
-            @change="(value: string) => changeRole(row, value)"
-          >
-            <el-option label="书友" value="user" />
-            <el-option label="管理员" value="admin" />
-          </el-select>
-        </template>
-      </el-table-column>
-      <el-table-column prop="points" label="积分" width="80" />
-      <el-table-column label="注册时间" width="165">
-        <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">
-          <el-switch
-            :model-value="row.status === 1"
-            inline-prompt
-            active-text="正常"
-            inactive-text="禁用"
-            :disabled="row.id === store.userInfo?.id"
-            @change="(value: boolean) => toggleStatus(row, value)"
-          />
-        </template>
-      </el-table-column>
-    </el-table>
+          </template>
+        </el-table-column>
+        <el-table-column prop="email" label="邮箱" min-width="180">
+          <template #default="{ row }">{{ row.email || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="角色" width="150">
+          <template #default="{ row }">
+            <el-select
+              :model-value="row.role"
+              size="small"
+              :disabled="row.id === store.userInfo?.id"
+              @change="(value: string) => changeRole(row, value)"
+            >
+              <el-option label="书友" value="user" />
+              <el-option label="管理员" value="admin" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column prop="points" label="积分" width="80" />
+        <el-table-column label="注册时间" width="165">
+          <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-switch
+              :model-value="row.status === 1"
+              inline-prompt
+              active-text="正常"
+              inactive-text="禁用"
+              :disabled="row.id === store.userInfo?.id"
+              @change="(value: boolean) => toggleStatus(row, value)"
+            />
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
 
     <div class="pager">
       <el-pagination

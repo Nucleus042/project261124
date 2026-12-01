@@ -9,9 +9,13 @@ import com.example.booktalk.common.BizException;
 import com.example.booktalk.common.ContentGuard;
 import com.example.booktalk.common.PageQuery;
 import com.example.booktalk.common.PageResult;
+import com.example.booktalk.modules.admin.service.AdminLogService;
 import com.example.booktalk.modules.book.entity.Book;
 import com.example.booktalk.modules.book.mapper.BookMapper;
 import com.example.booktalk.modules.book.service.BookService;
+import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
+import com.example.booktalk.modules.point.vo.LevelInfo;
 import com.example.booktalk.modules.review.dto.ReviewDTO;
 import com.example.booktalk.modules.review.dto.ReviewReplyDTO;
 import com.example.booktalk.modules.review.entity.Review;
@@ -49,12 +53,16 @@ public class ReviewService {
     private final UserService userService;
     private final BookService bookService;
     private final ContentGuard contentGuard;
+    private final PointService pointService;
+    private final NotificationService notificationService;
+    private final AdminLogService adminLogService;
     private final ConcurrentHashMap<String, Object> saveLocks = new ConcurrentHashMap<>();
 
     public ReviewService(ReviewMapper reviewMapper, ReviewLikeMapper reviewLikeMapper,
                          ReviewReplyMapper reviewReplyMapper, BookMapper bookMapper,
                          UserService userService, BookService bookService,
-                         ContentGuard contentGuard) {
+                         ContentGuard contentGuard, PointService pointService,
+                         NotificationService notificationService, AdminLogService adminLogService) {
         this.reviewMapper = reviewMapper;
         this.reviewLikeMapper = reviewLikeMapper;
         this.reviewReplyMapper = reviewReplyMapper;
@@ -62,6 +70,9 @@ public class ReviewService {
         this.userService = userService;
         this.bookService = bookService;
         this.contentGuard = contentGuard;
+        this.pointService = pointService;
+        this.notificationService = notificationService;
+        this.adminLogService = adminLogService;
     }
 
     // ------------------------------------------------------------------ 列表
@@ -72,7 +83,8 @@ public class ReviewService {
                 .eq(Review::getStatus, 1);
         switch (sortBy == null ? "time" : sortBy) {
             case "hot" -> wrapper.orderByDesc(Review::getLikeCount).orderByDesc(Review::getCreateTime);
-            case "featured" -> wrapper.orderByDesc(Review::getFeatured).orderByDesc(Review::getLikeCount);
+            case "featured" -> wrapper.eq(Review::getFeatured, 1)
+                    .orderByDesc(Review::getLikeCount).orderByDesc(Review::getCreateTime);
             case "long" -> wrapper.apply("CHAR_LENGTH(content) >= 200")
                     .orderByDesc(Review::getLikeCount).orderByDesc(Review::getCreateTime);
             case "short" -> wrapper.apply("CHAR_LENGTH(content) < 200")
@@ -81,6 +93,17 @@ public class ReviewService {
         }
         Page<Review> page = reviewMapper.selectPage(new Page<>(current, size), wrapper);
         List<ReviewVO> records = assemble(page.getRecords(), true);
+        return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    public PageResult<ReviewVO> userPublicPage(Long userId, PageQuery query) {
+        userService.require(userId);
+        LambdaQueryWrapper<Review> wrapper = new LambdaQueryWrapper<Review>()
+                .eq(Review::getUserId, userId)
+                .eq(Review::getStatus, 1)
+                .orderByDesc(Review::getCreateTime);
+        Page<Review> page = reviewMapper.selectPage(new Page<>(query.getCurrent(), query.getSize()), wrapper);
+        List<ReviewVO> records = assemble(page.getRecords(), false);
         return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
@@ -106,7 +129,7 @@ public class ReviewService {
         return assemble(List.of(review), false).get(0);
     }
 
-    public PageResult<ReviewVO> adminPage(PageQuery query, Integer status, Long bookId) {
+    public PageResult<ReviewVO> adminPage(PageQuery query, Integer status, Long bookId, Integer featured) {
         LambdaQueryWrapper<Review> wrapper = new LambdaQueryWrapper<Review>()
                 .orderByDesc(Review::getCreateTime);
         if (status != null) {
@@ -114,6 +137,9 @@ public class ReviewService {
         }
         if (bookId != null) {
             wrapper.eq(Review::getBookId, bookId);
+        }
+        if (featured != null) {
+            wrapper.eq(Review::getFeatured, featured);
         }
         if (StringUtils.isNotBlank(query.getKeyword())) {
             wrapper.like(Review::getContent, query.getKeyword().trim());
@@ -129,6 +155,9 @@ public class ReviewService {
     public Long save(ReviewDTO dto) {
         Long userId = SecurityUtils.userId();
         String content = dto.getContent().trim();
+        if (content.length() < 5) {
+            throw new BizException("书评内容至少 5 个字符");
+        }
         contentGuard.checkSensitive(content);
         Book book = bookService.requireBook(dto.getBookId());
         if (book.getStatus() != null && book.getStatus() == 0) {
@@ -161,6 +190,8 @@ public class ReviewService {
             review.setStatus(1);
             reviewMapper.insert(review);
             bookService.refreshStats(dto.getBookId());
+            pointService.award(userId, "review", 10, "review", review.getId(),
+                    "发表书评《" + book.getTitle() + "》", true, 0);
             return review.getId();
         }
     }
@@ -199,6 +230,12 @@ public class ReviewService {
                 .eq(ReviewLike::getReviewId, id));
         reviewMapper.update(null, new LambdaUpdateWrapper<Review>()
                 .eq(Review::getId, id).set(Review::getLikeCount, count == null ? 0 : count));
+        if (liked) {
+            User actor = userService.findById(userId);
+            notificationService.send(review.getUserId(), userId, "review_like",
+                    displayName(actor) + " 赞了你的书评",
+                    review.getContent(), "book", review.getBookId());
+        }
         Map<String, Object> data = new HashMap<>();
         data.put("liked", liked);
         data.put("likeCount", count == null ? 0 : count);
@@ -212,6 +249,9 @@ public class ReviewService {
             throw new BizException("该评价已被隐藏");
         }
         String content = dto.getContent().trim();
+        if (content.isEmpty()) {
+            throw new BizException("回复内容不能为空");
+        }
         contentGuard.checkSensitive(content);
         Long parentId = dto.getParentId() == null ? 0L : dto.getParentId();
         ReviewReply parent = null;
@@ -238,10 +278,22 @@ public class ReviewService {
             User parentUser = userService.findById(parent.getUserId());
             vo.setReplyToNickname(displayName(parentUser));
         }
+
+        String actorName = displayName(user);
+        notificationService.send(review.getUserId(), reply.getUserId(), "review_reply",
+                actorName + " 回复了你的书评", content, "book", review.getBookId());
+        if (parent != null && !Objects.equals(parent.getUserId(), review.getUserId())) {
+            notificationService.send(parent.getUserId(), reply.getUserId(), "review_reply",
+                    actorName + " 回复了你在书评下的评论", content, "book", review.getBookId());
+        }
         return vo;
     }
 
     public List<ReviewReplyVO> listReplies(Long reviewId) {
+        Review review = require(reviewId);
+        if (review.getStatus() != null && review.getStatus() == 0 && !SecurityUtils.isAdmin()) {
+            throw new BizException(404, "书评不存在或已隐藏");
+        }
         List<ReviewReply> replies = reviewReplyMapper.selectList(new LambdaQueryWrapper<ReviewReply>()
                 .eq(ReviewReply::getReviewId, reviewId)
                 .orderByAsc(ReviewReply::getCreateTime));
@@ -276,6 +328,9 @@ public class ReviewService {
         }
         reviewReplyMapper.deleteBatchIds(toDelete);
         refreshReplyCount(reply.getReviewId());
+        if (SecurityUtils.isAdmin() && !Objects.equals(reply.getUserId(), SecurityUtils.userIdOrNull())) {
+            adminLogService.log("content", "删除书评回复", "review_reply", replyId, reply.getContent());
+        }
     }
 
     private void refreshReplyCount(Long reviewId) {
@@ -290,6 +345,13 @@ public class ReviewService {
         Review review = require(id);
         reviewMapper.update(null, new LambdaUpdateWrapper<Review>()
                 .eq(Review::getId, review.getId()).set(Review::getFeatured, featured ? 1 : 0));
+        if (featured) {
+            boolean awarded = pointService.award(review.getUserId(), "review_featured", 20,
+                    "review", id, "书评获评精选", true, 0);
+            String tip = awarded ? "你的书评被管理员设为加精展示，积分 +20" : "你的书评被管理员设为加精展示";
+            notificationService.send(review.getUserId(), SecurityUtils.userIdOrNull(), "review_featured",
+                    "你的书评获评精选", tip, "book", review.getBookId());
+        }
     }
 
     @Transactional
@@ -350,6 +412,9 @@ public class ReviewService {
             User user = users.get(review.getUserId());
             vo.setNickname(displayName(user));
             vo.setAvatar(user == null ? null : user.getAvatar());
+            LevelInfo levelInfo = LevelInfo.fromPoints(user == null ? 0 : user.getPoints());
+            vo.setAuthorLevel(levelInfo.getLevel());
+            vo.setAuthorLevelName(levelInfo.getLevelName());
             vo.setBookTitle(bookTitles.get(review.getBookId()));
             vo.setLiked(likedIds.contains(review.getId()));
             vo.setLongReview(review.getContent() != null && review.getContent().length() >= 200);

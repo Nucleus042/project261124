@@ -12,6 +12,8 @@ public class BookListVO extends BookList {
 
     private String nickname;
     private String avatar;
+    private Integer authorLevel;
+    private String authorLevelName;
     private long itemCount;
     private boolean subscribed;
     private List<BookListItemVO> books;

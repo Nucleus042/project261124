@@ -12,6 +12,8 @@ public class PostVO extends Post {
 
     private String nickname;
     private String avatar;
+    private Integer authorLevel;
+    private String authorLevelName;
     private String boardName;
     private boolean liked;
     private List<ReplyVO> replies;

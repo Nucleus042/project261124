@@ -14,10 +14,12 @@ public class StatsVO {
     private long totalReviews;
     private long totalPosts;
     private long totalBookLists;
+    private long totalMarks;
     private long todayNewUsers;
     private long todayNewReviews;
     private long pendingRecommends;
     private long pendingReports;
     private List<BookVO> hotBooks;
     private List<Map<String, Object>> weeklyTrend;
+    private List<Map<String, Object>> categoryStats;
 }

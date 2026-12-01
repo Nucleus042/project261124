@@ -30,8 +30,9 @@ public class BookController {
     }
 
     @GetMapping("/hot")
-    public Result<List<BookVO>> hot(@RequestParam(defaultValue = "8") int limit) {
-        return Result.ok(bookService.hot(limit));
+    public Result<List<BookVO>> hot(@RequestParam(defaultValue = "8") int limit,
+                                    @RequestParam(defaultValue = "score") String sortBy) {
+        return Result.ok(bookService.hot(limit, sortBy));
     }
 
     @GetMapping("/{id}")

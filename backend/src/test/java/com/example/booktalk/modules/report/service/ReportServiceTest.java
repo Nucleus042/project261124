@@ -7,6 +7,7 @@ import com.example.booktalk.modules.booklist.mapper.BookListMapper;
 import com.example.booktalk.modules.booklist.service.BookListService;
 import com.example.booktalk.modules.forum.mapper.PostMapper;
 import com.example.booktalk.modules.forum.service.ForumService;
+import com.example.booktalk.modules.message.service.NotificationService;
 import com.example.booktalk.modules.report.dto.ReportHandleDTO;
 import com.example.booktalk.modules.report.entity.Report;
 import com.example.booktalk.modules.report.mapper.ReportMapper;
@@ -51,6 +52,8 @@ class ReportServiceTest {
     private BookListService bookListService;
     @Mock
     private AdminLogService adminLogService;
+    @Mock
+    private NotificationService notificationService;
     @Spy
     private ContentGuard contentGuard = new ContentGuard("");
 

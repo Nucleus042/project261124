@@ -6,10 +6,13 @@ import com.example.booktalk.modules.admin.vo.StatsVO;
 import com.example.booktalk.modules.book.entity.Book;
 import com.example.booktalk.modules.book.mapper.BookMapper;
 import com.example.booktalk.modules.book.service.BookService;
+import com.example.booktalk.modules.book.service.CategoryService;
+import com.example.booktalk.modules.book.vo.CategoryTreeVO;
 import com.example.booktalk.modules.booklist.entity.BookList;
 import com.example.booktalk.modules.booklist.mapper.BookListMapper;
 import com.example.booktalk.modules.forum.entity.Post;
 import com.example.booktalk.modules.forum.mapper.PostMapper;
+import com.example.booktalk.modules.mark.mapper.BookMarkMapper;
 import com.example.booktalk.modules.recommend.entity.Recommend;
 import com.example.booktalk.modules.recommend.mapper.RecommendMapper;
 import com.example.booktalk.modules.report.entity.Report;
@@ -37,12 +40,15 @@ public class StatsService {
     private final BookListMapper bookListMapper;
     private final RecommendMapper recommendMapper;
     private final ReportMapper reportMapper;
+    private final BookMarkMapper bookMarkMapper;
     private final BookService bookService;
+    private final CategoryService categoryService;
 
     public StatsService(UserMapper userMapper, BookMapper bookMapper, ReviewMapper reviewMapper,
                         PostMapper postMapper, BookListMapper bookListMapper,
                         RecommendMapper recommendMapper, ReportMapper reportMapper,
-                        BookService bookService) {
+                        BookMarkMapper bookMarkMapper, BookService bookService,
+                        CategoryService categoryService) {
         this.userMapper = userMapper;
         this.bookMapper = bookMapper;
         this.reviewMapper = reviewMapper;
@@ -50,7 +56,9 @@ public class StatsService {
         this.bookListMapper = bookListMapper;
         this.recommendMapper = recommendMapper;
         this.reportMapper = reportMapper;
+        this.bookMarkMapper = bookMarkMapper;
         this.bookService = bookService;
+        this.categoryService = categoryService;
     }
 
     public StatsVO stats() {
@@ -60,11 +68,13 @@ public class StatsService {
         vo.setTotalReviews(count(reviewMapper.selectCount(new LambdaQueryWrapper<Review>().eq(Review::getStatus, 1))));
         vo.setTotalPosts(count(postMapper.selectCount(new LambdaQueryWrapper<Post>().eq(Post::getStatus, 1))));
         vo.setTotalBookLists(count(bookListMapper.selectCount(new LambdaQueryWrapper<BookList>().eq(BookList::getIsPublic, 1))));
+        vo.setTotalMarks(count(bookMarkMapper.selectCount(null)));
 
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
         vo.setTodayNewUsers(count(userMapper.selectCount(new LambdaQueryWrapper<User>()
                 .ge(User::getCreateTime, todayStart))));
         vo.setTodayNewReviews(count(reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
+                .eq(Review::getStatus, 1)
                 .ge(Review::getCreateTime, todayStart))));
         vo.setPendingRecommends(count(recommendMapper.selectCount(new LambdaQueryWrapper<Recommend>()
                 .eq(Recommend::getStatus, 0))));
@@ -72,7 +82,21 @@ public class StatsService {
                 .eq(Report::getStatus, 0))));
         vo.setHotBooks(bookService.hot(5));
         vo.setWeeklyTrend(trend());
+        vo.setCategoryStats(categoryDistribution());
         return vo;
+    }
+
+    private List<Map<String, Object>> categoryDistribution() {
+        List<CategoryTreeVO> tree = categoryService.tree();
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (CategoryTreeVO node : tree) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", node.getId());
+            item.put("name", node.getName());
+            item.put("count", node.getBookCount());
+            list.add(item);
+        }
+        return list;
     }
 
     /** 前台首页展示的公开统计 */
@@ -85,7 +109,7 @@ public class StatsService {
         data.put("bookLists", count(bookListMapper.selectCount(new LambdaQueryWrapper<BookList>().eq(BookList::getIsPublic, 1))));
         return data;
     }
-    /** 近 7 天的用户、书评、帖子新增量 */
+    /** 近 7 天的用户、书评、帖子、书单新增量 */
     private List<Map<String, Object>> trend() {
         LocalDate start = LocalDate.now().minusDays(6);
         LocalDateTime startTime = start.atStartOfDay();
@@ -96,10 +120,17 @@ public class StatsService {
                 .groupBy("DATE(create_time)")));
         Map<String, Long> reviews = daily(reviewMapper.selectMaps(new QueryWrapper<Review>()
                 .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .eq("status", 1)
                 .ge("create_time", startTime)
                 .groupBy("DATE(create_time)")));
         Map<String, Long> posts = daily(postMapper.selectMaps(new QueryWrapper<Post>()
                 .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .eq("status", 1)
+                .ge("create_time", startTime)
+                .groupBy("DATE(create_time)")));
+        Map<String, Long> bookLists = daily(bookListMapper.selectMaps(new QueryWrapper<BookList>()
+                .select("DATE(create_time) AS d", "COUNT(*) AS c")
+                .eq("is_public", 1)
                 .ge("create_time", startTime)
                 .groupBy("DATE(create_time)")));
 
@@ -111,6 +142,7 @@ public class StatsService {
             row.put("users", users.getOrDefault(date, 0L));
             row.put("reviews", reviews.getOrDefault(date, 0L));
             row.put("posts", posts.getOrDefault(date, 0L));
+            row.put("bookLists", bookLists.getOrDefault(date, 0L));
             result.add(row);
         }
         return result;

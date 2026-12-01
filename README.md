@@ -35,8 +35,9 @@
 │       ├── components/          书封、书卡、书评卡、举报弹窗
 │       └── styles/              全局主题
 ├── db/
-│   ├── schema.sql               建库建表（17 张表）
-│   └── seed.sql                 演示数据（账号、16 本书、书评、书单、帖子等）
+│   ├── schema.sql               建库建表（21 张表）
+│   ├── migration_p2.sql         P2 功能增量迁移脚本（已有库无损升级）
+│   └── seed.sql                 演示数据（账号、16 本书、多级分类、书评、书单、帖子等）
 ├── deploy/
 │   ├── booktalk.service         systemd 服务单元
 │   ├── nginx.conf               Nginx 站点配置
@@ -105,17 +106,20 @@ npm run dev
 | 模块 | 主要接口 | 需求编号 |
 | --- | --- | --- |
 | 注册登录 / 个人资料 / 修改密码 | `/api/auth/**`、`/api/user/**` | FR-101~105 |
-| 书籍列表、检索、筛选、详情、榜单 | `/api/books/**`、`/api/categories` | FR-201~206 |
+| 书籍列表、检索、多维筛选、分类树、详情、榜单 | `/api/books/**`、`/api/categories/**` | FR-201~206 |
 | 想读 / 在读 / 读过标记 | `/api/marks/**` | FR-301~303 |
-| 书评、打分、点赞、回复、删评、加精 | `/api/reviews/**` | FR-401~406 |
+| 书评、打分、点赞、楼中楼回复、删评、加精 | `/api/reviews/**` | FR-401~406 |
 | 书单创建、收录书籍、订阅、我的订阅 | `/api/booklists/**` | FR-501~505 |
 | 书籍推荐、去重、审核入库 | `/api/recommends/**`、`/api/admin/recommends/**` | FR-601~604 |
 | 板块、发帖、编辑、回帖、点赞、加精置顶 | `/api/boards`、`/api/posts/**` | FR-701~705 |
+| 书友主页、关注与动态 | `/api/users/**`、`/api/feed` | FR-706 |
+| 私信与系统站内通知 | `/api/messages/**`、`/api/notifications/**` | FR-707 |
+| 积分流水与等级体系 | `/api/points/**` | FR-708 |
 | 举报与处理 | `/api/reports`、`/api/admin/reports/**` | FR-704 |
-| 用户管理、内容治理、公告轮播、统计 | `/api/admin/**` | FR-105/801~804 |
+| 用户管理、内容治理、公告轮播、统计报表与操作日志 | `/api/admin/**` | FR-105/801~804 |
 | 封面图片上传（含魔数校验） | `/api/upload/image` | NFR-04 |
 
-P0 + P1 功能全部实现；P2 中的「统计报表」已实现基础版本，关注 / 私信 / 积分等级暂未启用（预留 `user.points` 字段）。
+P0、P1、P2 全部需求均已完成；已有数据库可执行 `db/migration_p2.sql` 无损追加 P2 表结构与二级子分类，或重新导入 `db/schema.sql` 与 `db/seed.sql`。
 
 ---
 

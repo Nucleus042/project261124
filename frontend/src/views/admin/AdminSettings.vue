@@ -10,22 +10,28 @@
           </el-button>
         </div>
 
-        <el-table v-loading="boardLoading" :data="boards" stripe>
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="name" label="板块名称" width="160" />
-          <el-table-column prop="description" label="描述" min-width="240" />
-          <el-table-column prop="sort" label="排序" width="80" />
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <el-button size="small" text type="primary" @click="openBoardEdit(row)">编辑</el-button>
-              <el-button size="small" text type="danger" @click="removeBoard(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="admin-table-card">
+          <el-table v-loading="boardLoading" :data="boards" stripe>
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="name" label="板块名称" width="160" />
+            <el-table-column prop="description" label="描述" min-width="240" />
+            <el-table-column prop="sort" label="排序" width="80" />
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" text type="primary" @click="openBoardEdit(row)">编辑</el-button>
+                <el-button size="small" text type="danger" @click="removeBoard(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="公告与轮播" name="notices">
         <div class="card pad toolbar">
+          <el-select v-model="noticeTypeFilter" placeholder="全部类型" clearable class="sel" @change="reloadNotices">
+            <el-option label="公告" :value="1" />
+            <el-option label="轮播图" :value="2" />
+          </el-select>
           <span class="muted small">公告显示在首页侧栏，轮播图显示在首页顶部</span>
           <el-button type="primary" plain class="add-btn" @click="openNoticeCreate">
             <el-icon><Plus /></el-icon>
@@ -33,35 +39,37 @@
           </el-button>
         </div>
 
-        <el-table v-loading="noticeLoading" :data="notices" stripe>
-          <el-table-column label="类型" width="90">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.type === 2 ? 'warning' : 'success'" effect="plain">
-                {{ row.type === 2 ? '轮播图' : '公告' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="title" label="标题" min-width="200" />
-          <el-table-column label="内容" min-width="240">
-            <template #default="{ row }">
-              <span class="muted tiny line-clamp-1">{{ row.content }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="sort" label="排序" width="80" />
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'" effect="plain">
-                {{ row.status === 1 ? '显示' : '隐藏' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <el-button size="small" text type="primary" @click="openNoticeEdit(row)">编辑</el-button>
-              <el-button size="small" text type="danger" @click="removeNotice(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="admin-table-card">
+          <el-table v-loading="noticeLoading" :data="notices" stripe>
+            <el-table-column label="类型" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.type === 2 ? 'warning' : 'success'" effect="plain">
+                  {{ row.type === 2 ? '轮播图' : '公告' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="title" label="标题" min-width="200" />
+            <el-table-column label="内容" min-width="240">
+              <template #default="{ row }">
+                <span class="muted tiny line-clamp-1">{{ row.content }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="sort" label="排序" width="80" />
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'" effect="plain">
+                  {{ row.status === 1 ? '显示' : '隐藏' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" text type="primary" @click="openNoticeEdit(row)">编辑</el-button>
+                <el-button size="small" text type="danger" @click="removeNotice(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -117,13 +125,20 @@
           </el-form-item>
         </div>
         <el-form-item v-if="noticeForm.type === 2" label="配图（选填，不传则使用渐变背景）">
-          <el-upload :show-file-list="false" :http-request="uploadNoticeImage" accept="image/*">
-            <el-button size="small">
-              <el-icon><Upload /></el-icon>
-              上传图片
+          <div class="flex wrap">
+            <el-upload :show-file-list="false" :http-request="uploadNoticeImage" accept="image/*">
+              <el-button size="small">
+                <el-icon><Upload /></el-icon>
+                上传图片
+              </el-button>
+            </el-upload>
+            <el-button v-if="noticeForm.image" size="small" text type="danger" @click="noticeForm.image = ''">
+              清除配图
             </el-button>
-          </el-upload>
-          <span v-if="noticeForm.image" class="muted tiny img-tip">{{ noticeForm.image }}</span>
+          </div>
+          <div v-if="noticeForm.image" class="notice-preview">
+            <img :src="noticeForm.image" alt="轮播配图预览" />
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -162,6 +177,7 @@ const boardForm = reactive({ name: '', description: '', sort: 0 })
 const notices = ref<Notice[]>([])
 const noticeTotal = ref(0)
 const noticePage = ref(1)
+const noticeTypeFilter = ref<number | undefined>(undefined)
 const noticeLoading = ref(false)
 const noticeDialog = ref(false)
 const editingNotice = ref<Notice | null>(null)
@@ -224,12 +240,21 @@ async function removeBoard(row: Board) {
 async function loadNotices() {
   noticeLoading.value = true
   try {
-    const data = await getAdminNotices({ current: noticePage.value, size: pageSize })
+    const data = await getAdminNotices({
+      type: noticeTypeFilter.value,
+      current: noticePage.value,
+      size: pageSize
+    })
     notices.value = data.records
     noticeTotal.value = data.total
   } finally {
     noticeLoading.value = false
   }
+}
+
+function reloadNotices() {
+  noticePage.value = 1
+  loadNotices()
 }
 
 function changeNoticePage(page: number) {
@@ -322,6 +347,25 @@ onMounted(async () => {
 
 .img-tip {
   margin-left: 10px;
+}
+
+.sel {
+  width: 120px;
+}
+
+.notice-preview {
+  margin-top: 8px;
+  width: 240px;
+  height: 110px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.notice-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .pager {

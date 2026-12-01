@@ -10,6 +10,7 @@ import com.example.booktalk.common.BizException;
 import com.example.booktalk.common.ContentGuard;
 import com.example.booktalk.common.PageQuery;
 import com.example.booktalk.common.PageResult;
+import com.example.booktalk.modules.point.vo.LevelInfo;
 import com.example.booktalk.modules.user.dto.ChangePasswordDTO;
 import com.example.booktalk.modules.user.dto.LoginDTO;
 import com.example.booktalk.modules.user.dto.ProfileDTO;
@@ -157,6 +158,10 @@ public class UserService {
         vo.setRole(user.getRole());
         vo.setStatus(user.getStatus());
         vo.setPoints(user.getPoints());
+        LevelInfo levelInfo = LevelInfo.fromPoints(user.getPoints());
+        vo.setLevel(levelInfo.getLevel());
+        vo.setLevelName(levelInfo.getLevelName());
+        vo.setNextLevelPoints(levelInfo.getNextLevelPoints());
         vo.setCreateTime(user.getCreateTime());
         vo.setAdmin(user.getRole() != null && user.getRole().contains("admin"));
         return vo;

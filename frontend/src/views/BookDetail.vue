@@ -6,23 +6,24 @@
       <el-breadcrumb-item>{{ book.title }}</el-breadcrumb-item>
     </el-breadcrumb>
 
-    <section class="detail card">
+    <!-- 顶部书籍档案卡 -->
+    <section class="detail card" :style="dossierStyle">
       <div class="cover-col">
-        <BookCover :book="book" width="184px" radius="12px" />
+        <BookCover :book="book" width="196px" radius="12px" />
         <div class="counts">
-          <div>
+          <div class="count-cell">
             <strong>{{ book.wantCount }}</strong>
             <span>想读</span>
           </div>
-          <div>
+          <div class="count-cell">
             <strong>{{ book.readingCount }}</strong>
             <span>在读</span>
           </div>
-          <div>
+          <div class="count-cell">
             <strong>{{ book.readCount }}</strong>
             <span>读过</span>
           </div>
-          <div>
+          <div class="count-cell">
             <strong>{{ book.listCount }}</strong>
             <span>书单</span>
           </div>
@@ -30,168 +31,198 @@
       </div>
 
       <div class="info-col">
-        <div class="flex-between wrap">
+        <div class="flex-between wrap head-top">
           <div>
+            <div class="tags">
+              <router-link
+                v-if="book.categoryName"
+                class="tag"
+                :to="{ path: '/books', query: { categoryId: book.categoryId } }"
+              >
+                {{ book.categoryName }}
+              </router-link>
+              <span v-if="book.createTime" class="muted tiny">收录于 {{ formatDate(book.createTime) }}</span>
+            </div>
             <h1 class="title">{{ book.title }}</h1>
-            <p class="author">{{ book.author }} 著</p>
+            <p class="author">{{ book.author }} · 著</p>
           </div>
           <el-tag v-if="book.status === 0" type="info" effect="plain">已下架</el-tag>
         </div>
 
-        <div class="rate-row">
-          <el-rate :model-value="Number(book.avgScore || 0)" disabled allow-half />
-          <strong class="score">{{ Number(book.avgScore || 0).toFixed(1) }}</strong>
-          <span class="muted small">{{ book.reviewCount }} 人评价</span>
-          <span class="muted small">·</span>
-          <span class="muted small">{{ book.markCount }} 人标记</span>
+        <div class="score-banner">
+          <div class="score-num">
+            <strong>{{ Number(book.avgScore || 0).toFixed(1) }}</strong>
+            <span>/ 5.0</span>
+          </div>
+          <div class="score-meta">
+            <el-rate :model-value="Number(book.avgScore || 0)" disabled allow-half />
+            <div class="muted tiny">{{ book.reviewCount }} 人评分 · {{ book.markCount }} 人标记阅读状态</div>
+          </div>
         </div>
 
-        <div class="tags">
-          <router-link
-            v-if="book.categoryName"
-            class="tag"
-            :to="{ path: '/books', query: { categoryId: book.categoryId } }"
-          >
-            {{ book.categoryName }}
-          </router-link>
-          <span v-if="book.createTime" class="muted tiny">上架于 {{ formatDate(book.createTime) }}</span>
+        <div class="intro-block">
+          <span class="intro-label">内容简介</span>
+          <p class="intro">{{ book.intro || '暂无简介' }}</p>
         </div>
 
-        <p class="intro">{{ book.intro || '暂无简介' }}</p>
+        <div class="action-bar">
+          <div class="mark-pills" role="group" aria-label="阅读状态标记">
+            <button
+              v-for="s in [1, 2, 3]"
+              :key="s"
+              type="button"
+              class="mark-pill"
+              :class="{ active: book.myMark === s }"
+              @click="toggleMark(s)"
+            >
+              <el-icon>
+                <Clock v-if="s === 1" />
+                <Reading v-else-if="s === 2" />
+                <CircleCheck v-else />
+              </el-icon>
+              <span>{{ markText[s] }}</span>
+            </button>
+          </div>
 
-        <div class="mark-row">
-          <span class="muted small">标记：</span>
-          <el-button
-            v-for="s in [1, 2, 3]"
-            :key="s"
-            round
-            size="small"
-            :type="book.myMark === s ? 'primary' : 'default'"
-            @click="toggleMark(s)"
-          >
-            {{ markText[s] }}
-          </el-button>
-          <el-button round size="small" plain :disabled="!store.isLogin" @click="openListDialog">
+          <el-button round plain :disabled="!store.isLogin" @click="openListDialog">
             <el-icon><Collection /></el-icon>
-            加入书单
+            <span>加入书单</span>
           </el-button>
+
           <el-button
             v-if="isSafeHttpUrl(book.sourceUrl)"
             round
-            size="small"
             text
             tag="a"
             :href="book.sourceUrl"
             target="_blank"
             rel="noopener noreferrer"
           >
-            来源链接 ↗
+            <span>来源链接</span>
+            <el-icon><TopRight /></el-icon>
           </el-button>
         </div>
+
         <p class="muted tiny note">
           平台仅收录书籍元数据，来源链接用于跳转到外部站点查看详情，不存储、不传播正文。
         </p>
       </div>
     </section>
 
-    <section class="section review-section">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">书评</h2>
-          <p class="section-sub">写下你的阅读感受，长评有机会被加精展示</p>
+    <!-- 双栏内容区：书评主栏 + 书单侧栏 -->
+    <div class="detail-grid">
+      <section class="review-section">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">BOOK REVIEWS</span>
+            <h2 class="section-title">书友评书</h2>
+            <p class="section-sub">写下你的阅读感受，优质长评有机会被加精展示</p>
+          </div>
+          <el-radio-group v-model="reviewSort" size="small" @change="reloadReviews">
+            <el-radio-button value="time">最新</el-radio-button>
+            <el-radio-button value="hot">最热</el-radio-button>
+            <el-radio-button value="long">长评</el-radio-button>
+            <el-radio-button value="short">短评</el-radio-button>
+            <el-radio-button value="featured">加精</el-radio-button>
+          </el-radio-group>
         </div>
-        <el-radio-group v-model="reviewSort" size="small" @change="reloadReviews">
-          <el-radio-button value="time">最新</el-radio-button>
-          <el-radio-button value="hot">最热</el-radio-button>
-          <el-radio-button value="long">长评</el-radio-button>
-          <el-radio-button value="short">短评</el-radio-button>
-          <el-radio-button value="featured">加精</el-radio-button>
-        </el-radio-group>
-      </div>
 
-      <div class="card pad">
-        <div class="review-form">
-          <div v-if="store.isLogin" class="flex-between wrap">
-            <div class="flex">
-              <el-avatar :size="34" :src="store.userInfo?.avatar || undefined">
-                {{ firstChar(store.displayName) }}
-              </el-avatar>
-              <div>
-                <strong>{{ store.displayName }}</strong>
-                <div class="muted tiny">{{ myReview ? '你已评价过本书，可继续修改' : '来给这本书打个分' }}</div>
+        <div class="card pad">
+          <div class="review-form">
+            <div v-if="store.isLogin" class="flex-between wrap">
+              <div class="flex">
+                <el-avatar :size="36" :src="store.userInfo?.avatar || undefined" class="form-avatar">
+                  {{ firstChar(store.displayName) }}
+                </el-avatar>
+                <div>
+                  <strong>{{ store.displayName }}</strong>
+                  <div class="muted tiny">{{ myReview ? '你已评价过本书，可继续修改' : '来给这本书打个分' }}</div>
+                </div>
               </div>
+              <el-rate v-model="reviewForm.score" show-text :texts="['很差', '较差', '还行', '推荐', '力荐']" />
             </div>
-            <el-rate v-model="reviewForm.score" show-text :texts="['很差', '较差', '还行', '推荐', '力荐']" />
-          </div>
-          <el-input
-            v-model="reviewForm.content"
-            type="textarea"
-            :rows="3"
-            maxlength="5000"
-            show-word-limit
-            :placeholder="store.isLogin ? '说说这本书打动你（或劝退你）的地方…' : '登录后即可发表书评'"
-            :disabled="!store.isLogin"
-            class="review-input"
-          />
-          <div class="flex-between">
-            <span class="muted tiny">内容需 5-5000 字，同一本书可以修改自己的书评</span>
-            <el-button
-              v-if="store.isLogin"
-              type="primary"
-              round
-              :loading="submitting"
-              @click="submitReview"
-            >
-              {{ myReview ? '更新书评' : '发表书评' }}
-            </el-button>
-            <el-button v-else type="primary" round @click="router.push('/login')">去登录</el-button>
-          </div>
-        </div>
-
-        <el-divider />
-
-        <div v-loading="reviewLoading">
-          <ReviewItem
-            v-for="review in reviews"
-            :key="review.id"
-            :review="review"
-            :can-manage="canManage(review)"
-            @deleted="onReviewDeleted"
-            @updated="reloadReviews"
-          />
-          <el-empty v-if="!reviews.length && !reviewLoading" description="还没有书评，来做第一个写评的人" />
-          <div v-if="reviewTotal > reviewSize" class="pager">
-            <el-pagination
-              background
-              layout="prev, pager, next"
-              :total="reviewTotal"
-              :page-size="reviewSize"
-              :current-page="reviewPage"
-              @current-change="changeReviewPage"
+            <el-input
+              v-model="reviewForm.content"
+              type="textarea"
+              :rows="3"
+              maxlength="5000"
+              show-word-limit
+              :placeholder="store.isLogin ? '说说这本书打动你（或劝退你）的地方…' : '登录后即可发表书评'"
+              :disabled="!store.isLogin"
+              class="review-input"
             />
+            <div class="flex-between wrap">
+              <span class="muted tiny">内容需 5-5000 字，同一本书可随时修改自己的书评</span>
+              <el-button
+                v-if="store.isLogin"
+                type="primary"
+                round
+                :loading="submitting"
+                @click="submitReview"
+              >
+                {{ myReview ? '更新书评' : '发表书评' }}
+              </el-button>
+              <el-button v-else type="primary" round @click="router.push('/login')">去登录写评</el-button>
+            </div>
+          </div>
+
+          <el-divider />
+
+          <div v-loading="reviewLoading">
+            <ReviewItem
+              v-for="review in reviews"
+              :key="review.id"
+              :review="review"
+              :can-manage="canManage(review)"
+              @deleted="onReviewDeleted"
+              @updated="reloadReviews"
+            />
+            <el-empty v-if="!reviews.length && !reviewLoading" description="还没有书评，来做第一个写评的人" />
+            <div v-if="reviewTotal > reviewSize" class="pager">
+              <el-pagination
+                background
+                layout="prev, pager, next"
+                :total="reviewTotal"
+                :page-size="reviewSize"
+                :current-page="reviewPage"
+                @current-change="changeReviewPage"
+              />
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section v-if="lists.length" class="section">
-      <div class="section-head">
-        <h2 class="section-title">收录该书单</h2>
-        <router-link to="/booklists" class="muted small">逛书单广场 →</router-link>
-      </div>
-      <div class="list-grid">
-        <router-link v-for="list in lists" :key="list.id" :to="`/booklists/${list.id}`" class="list-card card pad">
-          <div class="flex-between">
-            <strong>{{ list.title }}</strong>
-            <el-tag size="small" effect="plain">{{ list.itemCount }} 本</el-tag>
+      <aside class="detail-aside">
+        <div class="card pad side-box">
+          <div class="flex-between side-head">
+            <h3>收录该书的书单</h3>
+            <router-link to="/booklists" class="muted tiny">书单广场 →</router-link>
           </div>
-          <p class="muted small line-clamp-2">{{ list.description }}</p>
-          <span class="muted tiny">by {{ list.nickname }}</span>
-        </router-link>
-      </div>
-    </section>
+          <div v-if="lists.length" class="side-lists">
+            <router-link v-for="list in lists" :key="list.id" :to="`/booklists/${list.id}`" class="side-list-item">
+              <div class="flex-between">
+                <strong class="line-clamp-1">{{ list.title }}</strong>
+                <span class="side-count">{{ list.itemCount }} 本</span>
+              </div>
+              <p class="muted tiny line-clamp-2">{{ list.description || '书友主题精选书单' }}</p>
+              <span class="muted tiny">by {{ list.nickname }}</span>
+            </router-link>
+          </div>
+          <div v-else class="muted small empty-side">
+            暂无公开书单收录此书，你可以点击「加入书单」将它收入囊中。
+          </div>
+        </div>
 
-    <el-dialog v-model="listDialog" title="加入书单" width="420px">
+        <div class="card pad side-box covenant">
+          <h4>书语阅读公约</h4>
+          <p class="muted tiny">
+            鼓励基于作品本身的真诚探讨与有理有据的批评；请在剧透前适度留白，尊重每位读者的阅读体验。
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <el-dialog v-model="listDialog" title="加入书单" width="440px">
       <el-form label-position="top">
         <el-form-item label="选择书单">
           <el-select v-model="selectedListId" placeholder="请选择我的书单" style="width: 100%">
@@ -206,8 +237,8 @@
         </el-alert>
       </el-form>
       <template #footer>
-        <el-button @click="listDialog = false">取消</el-button>
-        <el-button type="primary" :disabled="!selectedListId" @click="addToList">加入</el-button>
+        <el-button round @click="listDialog = false">取消</el-button>
+        <el-button round type="primary" :disabled="!selectedListId" @click="addToList">加入</el-button>
       </template>
     </el-dialog>
   </div>
@@ -218,7 +249,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import BookCover from '@/components/BookCover.vue'
@@ -228,7 +259,7 @@ import { getMyBookReview, getReviews, saveReview } from '@/api/review'
 import { getBookLists, getMyBookLists, addBookToBookList } from '@/api/booklist'
 import { removeMark, setMark } from '@/api/mark'
 import { useUserStore } from '@/stores/user'
-import { firstChar, formatDate, isSafeHttpUrl, markText } from '@/utils/format'
+import { coverAccent, firstChar, formatDate, isSafeHttpUrl, markText } from '@/utils/format'
 import type { BookDetail, BookList, Review } from '@/types'
 
 const route = useRoute()
@@ -254,6 +285,14 @@ const selectedListId = ref<number | undefined>(undefined)
 const listNote = ref('')
 
 const bookId = computed(() => Number(route.params.id))
+
+const dossierStyle = computed(() => {
+  if (!book.value) return {}
+  const accent = coverAccent(book.value.title)
+  return {
+    background: `radial-gradient(circle at 8% 15%, ${accent}14, transparent 42%), var(--card)`
+  }
+})
 
 function canManage(review: Review) {
   return store.isLogin && (store.isAdmin || review.userId === store.userInfo?.id)
@@ -364,7 +403,7 @@ async function addToList() {
   await addBookToBookList(selectedListId.value, { bookId: bookId.value, note: listNote.value || undefined })
   ElMessage.success('已加入书单')
   listDialog.value = false
-  await loadLists()
+  await Promise.all([loadLists(), loadBook()])
 }
 
 async function loadLists() {
@@ -372,22 +411,35 @@ async function loadLists() {
   lists.value = data.records
 }
 
-onMounted(async () => {
+async function loadAll() {
   await loadBook()
   await Promise.all([loadReviews(), loadMyReview(), loadLists()])
-})
+}
+
+watch(
+  () => route.params.id,
+  (val) => {
+    if (route.name === 'book-detail' && val) {
+      reviewPage.value = 1
+      loadAll()
+    }
+  }
+)
+
+onMounted(loadAll)
 </script>
 
 <style scoped>
 .crumb {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .detail {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 30px;
-  padding: 28px;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 34px;
+  padding: 32px;
+  margin-bottom: 36px;
 }
 
 .cover-col {
@@ -402,126 +454,279 @@ onMounted(async () => {
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   width: 100%;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 6px;
   text-align: center;
 }
 
-.counts strong {
+.count-cell strong {
   display: block;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
-  font-size: 18px;
+  font-family: var(--font-serif);
+  font-size: 17px;
   color: var(--primary-deep);
+  line-height: 1.25;
 }
 
-.counts span {
+.count-cell span {
   font-size: 11px;
   color: var(--muted);
-}
-
-.title {
-  font-size: 32px;
-  line-height: 1.35;
-}
-
-.author {
-  color: var(--muted);
-  margin: 6px 0 12px;
-}
-
-.rate-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.score {
-  font-size: 22px;
-  color: var(--accent);
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
 }
 
 .tags {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 
 .tag {
   background: var(--primary-soft);
   color: var(--primary-deep);
-  border-radius: 6px;
-  padding: 3px 10px;
+  border: 1px solid rgba(36, 92, 79, 0.2);
+  border-radius: 999px;
+  padding: 2px 12px;
   font-size: 12px;
+  font-weight: 500;
 }
 
-.intro {
-  color: #464132;
-  line-height: 2;
-  margin: 0 0 22px;
-  white-space: pre-wrap;
+.title {
+  font-size: 34px;
+  line-height: 1.3;
 }
 
-.mark-row {
+.author {
+  color: var(--muted);
+  font-size: 14.5px;
+  margin: 6px 0 16px;
+}
+
+.score-banner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  margin-bottom: 18px;
+  width: fit-content;
   flex-wrap: wrap;
 }
 
+.score-num {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+
+.score-num strong {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.score-num span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.intro-block {
+  margin-bottom: 22px;
+}
+
+.intro-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.intro {
+  color: var(--ink-soft);
+  line-height: 1.95;
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14.5px;
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mark-pills {
+  display: inline-flex;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.mark-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mark-pill:hover {
+  color: var(--primary-deep);
+  background: rgba(36, 92, 79, 0.06);
+}
+
+.mark-pill.active {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(36, 92, 79, 0.24);
+}
+
 .note {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
+}
+
+/* 下方双栏 */
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 24px;
+  align-items: start;
 }
 
 .review-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-bottom: 8px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+}
+
+.form-avatar {
+  background: var(--primary);
+  color: #fff;
 }
 
 .review-input {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .pager {
   display: flex;
   justify-content: center;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
-.list-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-}
-
-.list-card {
+.detail-aside {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  transition: transform 0.18s ease;
+  gap: 16px;
+  position: sticky;
+  top: 88px;
 }
 
-.list-card:hover {
-  transform: translateY(-3px);
+.side-head {
+  margin-bottom: 12px;
 }
 
-.list-card p {
+.side-head h3 {
+  font-size: 16px;
+}
+
+.side-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.side-list-item {
+  display: block;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.side-list-item:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+
+.side-list-item strong {
+  font-family: var(--font-serif);
+  font-size: 14px;
+}
+
+.side-count {
+  font-size: 11px;
+  color: var(--primary-deep);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.side-list-item p {
+  margin: 4px 0 6px;
+}
+
+.empty-side {
+  line-height: 1.75;
+}
+
+.covenant {
+  background: linear-gradient(150deg, var(--card), var(--primary-soft));
+}
+
+.covenant h4 {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.covenant p {
   margin: 0;
-  min-height: 42px;
+  line-height: 1.75;
 }
 
 .loading {
   padding: 40px 0;
 }
 
+@media (max-width: 960px) {
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .detail-aside {
+    position: static;
+  }
+}
+
 @media (max-width: 820px) {
   .detail {
     grid-template-columns: 1fr;
     padding: 20px;
+    gap: 22px;
   }
   .cover-col {
     flex-direction: row;
@@ -532,7 +737,7 @@ onMounted(async () => {
     grid-template-columns: repeat(2, 1fr);
   }
   .title {
-    font-size: 24px;
+    font-size: 25px;
   }
 }
 </style>

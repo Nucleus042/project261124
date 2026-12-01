@@ -15,6 +15,7 @@ import com.example.booktalk.modules.booklist.service.BookListService;
 import com.example.booktalk.modules.forum.entity.Post;
 import com.example.booktalk.modules.forum.mapper.PostMapper;
 import com.example.booktalk.modules.forum.service.ForumService;
+import com.example.booktalk.modules.message.service.NotificationService;
 import com.example.booktalk.modules.report.dto.ReportDTO;
 import com.example.booktalk.modules.report.dto.ReportHandleDTO;
 import com.example.booktalk.modules.report.entity.Report;
@@ -52,12 +53,13 @@ public class ReportService {
     private final BookListService bookListService;
     private final AdminLogService adminLogService;
     private final ContentGuard contentGuard;
+    private final NotificationService notificationService;
 
     public ReportService(ReportMapper reportMapper, ReviewMapper reviewMapper, PostMapper postMapper,
                          BookListMapper bookListMapper, UserService userService,
                          ReviewService reviewService, ForumService forumService,
                          BookListService bookListService, AdminLogService adminLogService,
-                         ContentGuard contentGuard) {
+                         ContentGuard contentGuard, NotificationService notificationService) {
         this.reportMapper = reportMapper;
         this.reviewMapper = reviewMapper;
         this.postMapper = postMapper;
@@ -68,6 +70,7 @@ public class ReportService {
         this.bookListService = bookListService;
         this.adminLogService = adminLogService;
         this.contentGuard = contentGuard;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -167,6 +170,12 @@ public class ReportService {
                 .set(Report::getHandleTime, LocalDateTime.now()));
         adminLogService.log("report", dto.getStatus() == 1 ? "处理举报（成立）" : "驳回举报",
                 report.getTargetType(), report.getTargetId(), resultNote);
+        String title = dto.getStatus() == 1 ? "举报已受理并结案" : "举报未成立（已驳回）";
+        String msg = StringUtils.isNotBlank(resultNote)
+                ? "处理结果：" + resultNote
+                : (dto.getStatus() == 1 ? "感谢反馈，平台已依规处置相关内容" : "经核查暂不构成违规");
+        notificationService.send(report.getReporterId(), SecurityUtils.userId(), "report",
+                title, msg, "report", id);
     }
 
     private boolean deleteTargetIfExists(String type, Long targetId) {

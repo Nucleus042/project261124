@@ -50,6 +50,24 @@ const routes: RouteRecordRaw[] = [
         name: 'profile',
         component: () => import('@/views/Profile.vue'),
         meta: { title: '个人中心', requiresAuth: true }
+      },
+      {
+        path: 'users/:id',
+        name: 'user-profile',
+        component: () => import('@/views/UserProfile.vue'),
+        meta: { title: '书友主页' }
+      },
+      {
+        path: 'feed',
+        name: 'feed',
+        component: () => import('@/views/Feed.vue'),
+        meta: { title: '关注动态', requiresAuth: true }
+      },
+      {
+        path: 'messages',
+        name: 'messages',
+        component: () => import('@/views/Messages.vue'),
+        meta: { title: '消息中心', requiresAuth: true }
       }
     ]
   },
@@ -107,6 +125,12 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-settings',
         component: () => import('@/views/admin/AdminSettings.vue'),
         meta: { title: '板块与公告', requiresAuth: true, admin: true }
+      },
+      {
+        path: 'logs',
+        name: 'admin-logs',
+        component: () => import('@/views/admin/AdminLogs.vue'),
+        meta: { title: '操作日志', requiresAuth: true, admin: true }
       }
     ]
   },

@@ -15,46 +15,48 @@
       <el-button @click="reload">刷新</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="records" stripe>
-      <el-table-column label="举报对象" min-width="230">
-        <template #default="{ row }">
-          <div class="flex">
-            <el-tag size="small" effect="plain">{{ row.targetTypeName }}</el-tag>
-            <span class="target line-clamp-1">{{ row.targetTitle }}</span>
-          </div>
-          <div class="muted tiny">作者：{{ row.targetOwnerName || '—' }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="举报理由" min-width="200">
-        <template #default="{ row }">
-          <span class="reason">{{ row.reason }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="reporterName" label="举报人" width="110" />
-      <el-table-column label="举报时间" width="165">
-        <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag :type="statusOf(row.status).type as any" size="small" effect="plain">
-            {{ statusOf(row.status).label }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="处理结果" min-width="150">
-        <template #default="{ row }">
-          <span class="muted tiny">{{ row.handleResult || '—' }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="110" fixed="right">
-        <template #default="{ row }">
-          <el-button v-if="row.status === 0" size="small" type="primary" @click="openHandle(row)">
-            处理
-          </el-button>
-          <span v-else class="muted tiny">已处理</span>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="admin-table-card">
+      <el-table v-loading="loading" :data="records" stripe>
+        <el-table-column label="举报对象" min-width="230">
+          <template #default="{ row }">
+            <div class="flex">
+              <el-tag size="small" effect="plain">{{ row.targetTypeName }}</el-tag>
+              <span class="target line-clamp-1">{{ row.targetTitle }}</span>
+            </div>
+            <div class="muted tiny">作者：{{ row.targetOwnerName || '—' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="举报理由" min-width="200">
+          <template #default="{ row }">
+            <span class="reason">{{ row.reason }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reporterName" label="举报人" width="110" />
+        <el-table-column label="举报时间" width="165">
+          <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="statusOf(row.status).type as any" size="small" effect="plain">
+              {{ statusOf(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="处理结果" min-width="150">
+          <template #default="{ row }">
+            <span class="muted tiny">{{ row.handleResult || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 0" size="small" type="primary" @click="openHandle(row)">
+              处理
+            </el-button>
+            <span v-else class="muted tiny">已处理</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
 
     <div class="pager">
       <el-pagination

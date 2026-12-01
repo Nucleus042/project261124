@@ -23,6 +23,9 @@ export interface UserInfo {
   role: string
   status: number
   points: number
+  level?: number
+  levelName?: string
+  nextLevelPoints?: number | null
   createTime?: string
   admin: boolean
 }
@@ -32,6 +35,11 @@ export interface Category {
   name: string
   parentId: number
   sort: number
+}
+
+export interface CategoryTree extends Category {
+  bookCount: number
+  children: CategoryTree[]
 }
 
 export interface Book {
@@ -95,6 +103,8 @@ export interface Review {
   createTime: string
   nickname: string
   avatar?: string
+  authorLevel?: number
+  authorLevelName?: string
   bookTitle?: string
   liked: boolean
   longReview: boolean
@@ -123,6 +133,8 @@ export interface BookList {
   createTime: string
   nickname: string
   avatar?: string
+  authorLevel?: number
+  authorLevelName?: string
   itemCount: number
   subscribed: boolean
   books?: BookListItem[]
@@ -174,6 +186,8 @@ export interface Post {
   createTime: string
   nickname: string
   avatar?: string
+  authorLevel?: number
+  authorLevelName?: string
   boardName?: string
   liked: boolean
   replies?: Reply[]
@@ -219,6 +233,13 @@ export interface TrendPoint {
   users: number
   reviews: number
   posts: number
+  bookLists?: number
+}
+
+export interface CategoryStat {
+  id: number
+  name: string
+  count: number
 }
 
 export interface Stats {
@@ -227,12 +248,151 @@ export interface Stats {
   totalReviews: number
   totalPosts: number
   totalBookLists: number
+  totalMarks?: number
   todayNewUsers: number
   todayNewReviews: number
   pendingRecommends: number
   pendingReports: number
   hotBooks: Book[]
   weeklyTrend: TrendPoint[]
+  categoryStats?: CategoryStat[]
+}
+
+export interface OperationLog {
+  id: number
+  adminId: number
+  adminUsername: string
+  adminNickname: string
+  module: string
+  action: string
+  targetType?: string
+  targetId?: number
+  detail?: string
+  createTime: string
+}
+
+export interface PointLog {
+  id: number
+  userId: number
+  action: string
+  delta: number
+  balance: number
+  refType?: string
+  refId?: number
+  remark?: string
+  createTime: string
+}
+
+export interface LevelRule {
+  level: number
+  levelName: string
+  minPoints: number
+  nextLevelPoints?: number | null
+}
+
+export interface PointRule {
+  action: string
+  name: string
+  points: number
+  limit: string
+}
+
+export interface PublicUser {
+  id: number
+  username: string
+  nickname: string
+  avatar?: string
+  bio?: string
+  points: number
+  level: number
+  levelName: string
+  createTime?: string
+  admin: boolean
+  followerCount: number
+  followingCount: number
+  reviewCount: number
+  bookListCount: number
+  postCount: number
+  followed: boolean
+}
+
+export interface FollowUser {
+  id: number
+  nickname: string
+  avatar?: string
+  bio?: string
+  points: number
+  level: number
+  levelName: string
+  followed: boolean
+  followTime: string
+}
+
+export interface FeedItem {
+  type: 'review' | 'booklist'
+  id: number
+  userId: number
+  nickname: string
+  avatar?: string
+  authorLevel?: number
+  authorLevelName?: string
+  createTime: string
+  bookId?: number
+  bookTitle?: string
+  bookCover?: string
+  score?: number
+  content?: string
+  likeCount?: number
+  replyCount?: number
+  featured?: number
+  title?: string
+  description?: string
+  itemCount?: number
+  subscribeCount?: number
+}
+
+export interface NotificationItem {
+  id: number
+  userId: number
+  actorId?: number
+  actorNickname?: string
+  actorAvatar?: string
+  type: string
+  title: string
+  content?: string
+  targetType?: string
+  targetId?: number
+  isRead: number
+  createTime: string
+}
+
+export interface PrivateMessage {
+  id: number
+  senderId: number
+  receiverId: number
+  content: string
+  isRead: number
+  createTime: string
+  senderNickname: string
+  senderAvatar?: string
+  mine: boolean
+}
+
+export interface Conversation {
+  peerId: number
+  peerNickname: string
+  peerAvatar?: string
+  peerLevel?: number
+  peerLevelName?: string
+  lastMessage: string
+  lastTime: string
+  unreadCount: number
+}
+
+export interface UnreadSummary {
+  notifications: number
+  messages: number
+  total: number
 }
 
 export interface PageQuery {

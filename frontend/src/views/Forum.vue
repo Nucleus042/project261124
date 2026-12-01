@@ -1,21 +1,23 @@
 <template>
   <div class="page">
-    <div class="page-head">
+    <header class="page-hero">
       <div>
+        <span class="page-hero-kicker">LITERARY FORUM</span>
         <h1>书友论坛</h1>
-        <p class="muted small">聊书、求书、灌水，和同好说说话</p>
+        <p class="page-hero-sub">聊书、求书、晒书单，和同好安静说说话</p>
       </div>
       <el-button type="primary" round @click="openCreate">
         <el-icon><EditPen /></el-icon>
-        发帖
+        <span>发布帖子</span>
       </el-button>
-    </div>
+    </header>
 
     <div class="forum-layout">
       <aside class="boards card">
+        <div class="boards-label">话题板块</div>
         <button class="board-item" :class="{ active: !boardId }" @click="selectBoard(undefined)">
           <strong>全部板块</strong>
-          <span class="muted tiny">所有话题</span>
+          <span class="muted tiny">汇集所有沙龙讨论</span>
         </button>
         <button
           v-for="board in boards"
@@ -25,7 +27,7 @@
           @click="selectBoard(board.id)"
         >
           <strong>{{ board.name }}</strong>
-          <span class="muted tiny">{{ board.description }}</span>
+          <span class="muted tiny line-clamp-2">{{ board.description }}</span>
         </button>
       </aside>
 
@@ -38,7 +40,7 @@
           <el-input
             v-model="keyword"
             size="small"
-            placeholder="搜索标题或内容"
+            placeholder="搜索标题或内容…"
             clearable
             class="kw"
             @keyup.enter="reload"
@@ -47,26 +49,32 @@
               <el-icon><Search /></el-icon>
             </template>
           </el-input>
-          <el-button size="small" @click="reload">搜索</el-button>
+          <el-button size="small" round type="primary" plain @click="reload">搜索</el-button>
         </div>
 
         <div v-loading="loading" class="card posts">
           <router-link v-for="post in posts" :key="post.id" :to="`/posts/${post.id}`" class="post-row">
-            <el-avatar :size="38" :src="post.avatar || undefined">{{ firstChar(post.nickname) }}</el-avatar>
+            <el-avatar :size="40" :src="post.avatar || undefined" class="post-avatar">
+              {{ firstChar(post.nickname) }}
+            </el-avatar>
             <div class="grow">
               <div class="flex wrap post-title-line">
-                <el-tag v-if="post.top === 1" size="small" type="danger" effect="dark">置顶</el-tag>
-                <el-tag v-if="post.featured === 1" size="small" type="warning" effect="plain">加精</el-tag>
+                <span v-if="post.top === 1" class="tag-seal">置顶</span>
+                <span v-if="post.featured === 1" class="tag-gold">加精</span>
                 <strong class="post-title line-clamp-1">{{ post.title }}</strong>
               </div>
-              <div class="muted tiny">
-                {{ post.nickname }} · {{ post.boardName }} · {{ timeAgo(post.createTime) }}
+              <div class="muted tiny post-meta">
+                <span class="board-chip">{{ post.boardName }}</span>
+                <span>{{ post.nickname }}</span>
+                <span v-if="post.authorLevel" class="level-pill">Lv.{{ post.authorLevel }}</span>
+                <span>·</span>
+                <span>{{ timeAgo(post.createTime) }}</span>
               </div>
             </div>
             <div class="post-stats">
-              <span><el-icon><ChatDotRound /></el-icon>{{ post.replyCount }}</span>
-              <span><el-icon><View /></el-icon>{{ post.viewCount }}</span>
-              <span><el-icon><Star /></el-icon>{{ post.likeCount }}</span>
+              <span title="回复"><el-icon><ChatDotRound /></el-icon>{{ post.replyCount }}</span>
+              <span title="浏览"><el-icon><View /></el-icon>{{ post.viewCount }}</span>
+              <span title="点赞"><el-icon><Star /></el-icon>{{ post.likeCount }}</span>
             </div>
           </router-link>
 
@@ -108,8 +116,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">发布</el-button>
+        <el-button round @click="createVisible = false">取消</el-button>
+        <el-button round type="primary" :loading="submitting" @click="submit">发布</el-button>
       </template>
     </el-dialog>
   </div>
@@ -147,7 +155,10 @@ const rules: FormRules = {
     { required: true, message: '请输入标题', trigger: 'blur' },
     { min: 2, max: 150, message: '标题需为 2-150 个字符', trigger: 'blur' }
   ],
-  content: [{ required: true, message: '请输入内容', trigger: 'blur' }]
+  content: [
+    { required: true, message: '请输入内容', trigger: 'blur' },
+    { min: 2, max: 20000, message: '内容需为 2-20000 个字符', trigger: 'blur' }
+  ]
 }
 
 async function loadPosts() {
@@ -216,32 +227,28 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 18px;
-  gap: 12px;
-}
-
-.page-head h1 {
-  font-size: 30px;
-}
-
 .forum-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
 }
 
 .boards {
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   position: sticky;
-  top: 86px;
+  top: 88px;
+}
+
+.boards-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  padding: 4px 10px 8px;
 }
 
 .board-item {
@@ -255,15 +262,27 @@ onMounted(async () => {
   flex-direction: column;
   gap: 2px;
   font-family: inherit;
-  transition: background 0.18s ease;
+  position: relative;
+  transition: all 0.18s ease;
 }
 
 .board-item:hover {
-  background: rgba(47, 111, 95, 0.07);
+  background: var(--paper-soft);
 }
 
 .board-item.active {
   background: var(--primary-soft);
+}
+
+.board-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
 }
 
 .board-item.active strong {
@@ -272,29 +291,33 @@ onMounted(async () => {
 
 .board-item strong {
   font-size: 14px;
+  color: var(--ink);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   flex-wrap: wrap;
 }
 
 .kw {
-  width: 220px;
+  width: 240px;
+  margin-left: auto;
 }
 
 .posts {
-  padding: 4px 20px;
+  padding: 6px 20px;
 }
 
 .post-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 15px 0;
+  padding: 16px 10px;
+  margin: 0 -10px;
+  border-radius: 10px;
   border-bottom: 1px dashed var(--line);
   transition: background 0.16s ease;
 }
@@ -303,22 +326,70 @@ onMounted(async () => {
   border-bottom: none;
 }
 
+.post-row:hover {
+  background: var(--paper-soft);
+}
+
 .post-row:hover .post-title {
+  color: var(--primary);
+}
+
+.post-avatar {
+  background: var(--primary-soft);
   color: var(--primary-deep);
+  font-weight: 600;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
 }
 
 .post-title-line {
-  gap: 6px;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.tag-seal,
+.tag-gold {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-weight: 600;
+}
+
+.tag-seal {
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+
+.tag-gold {
+  background: var(--accent-soft);
+  color: #936426;
 }
 
 .post-title {
-  font-size: 15px;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 15.5px;
+  font-family: var(--font-serif);
+  color: var(--ink);
+  transition: color 0.16s ease;
+}
+
+.post-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.board-chip {
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  padding: 0 7px;
+  border-radius: 5px;
 }
 
 .post-stats {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   color: var(--muted);
   font-size: 12px;
   flex-shrink: 0;
@@ -327,13 +398,17 @@ onMounted(async () => {
 .post-stats span {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  padding: 3px 9px;
+  border-radius: 999px;
 }
 
 .pager {
   display: flex;
   justify-content: center;
-  margin-top: 22px;
+  margin-top: 24px;
 }
 
 @media (max-width: 860px) {
@@ -345,14 +420,21 @@ onMounted(async () => {
     flex-direction: row;
     overflow-x: auto;
   }
+  .boards-label {
+    display: none;
+  }
   .board-item {
-    min-width: 130px;
+    min-width: 132px;
+  }
+  .board-item.active::before {
+    display: none;
   }
   .post-stats {
     display: none;
   }
   .kw {
     width: 100%;
+    margin-left: 0;
   }
 }
 </style>

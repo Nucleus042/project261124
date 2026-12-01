@@ -12,6 +12,8 @@ public class ReviewVO extends Review {
 
     private String nickname;
     private String avatar;
+    private Integer authorLevel;
+    private String authorLevelName;
     private String bookTitle;
     private boolean liked;
     /** 长评：内容长度 >= 200 */

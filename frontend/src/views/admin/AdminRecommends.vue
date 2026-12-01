@@ -21,54 +21,56 @@
       <el-button @click="reload">查询</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="records" stripe row-key="id">
-      <el-table-column type="expand">
-        <template #default="{ row }">
-          <div class="expand">
-            <p><strong>简介：</strong>{{ row.intro || '（未填写）' }}</p>
-            <p>
-              <strong>来源链接：</strong>
-              <a v-if="isSafeHttpUrl(row.sourceUrl)" :href="row.sourceUrl" target="_blank" rel="noopener noreferrer">
-                {{ row.sourceUrl }}
-              </a>
-              <span v-else-if="row.sourceUrl" class="muted">{{ row.sourceUrl }}（链接协议受限）</span>
-              <span v-else class="muted">（未填写）</span>
-            </p>
-            <p v-if="row.rejectReason"><strong>驳回理由：</strong>{{ row.rejectReason }}</p>
-            <p v-if="row.status === 1 && row.bookId">
-              <strong>已生成书籍：</strong>
-              <router-link :to="`/books/${row.bookId}`" class="link">书籍 #{{ row.bookId }} →</router-link>
-            </p>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="书籍信息" min-width="200">
-        <template #default="{ row }">
-          <div class="title">{{ row.title }}</div>
-          <div class="muted tiny">{{ row.author }} · {{ row.categoryName || '未分类' }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="nickname" label="推荐人" width="130" />
-      <el-table-column label="提交时间" width="170">
-        <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="110">
-        <template #default="{ row }">
-          <el-tag :type="statusOf(row.status).type as any" size="small" effect="plain">
-            {{ statusOf(row.status).label }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="190" fixed="right">
-        <template #default="{ row }">
-          <template v-if="row.status === 0">
-            <el-button size="small" type="primary" @click="approve(row)">通过</el-button>
-            <el-button size="small" type="danger" plain @click="openReject(row)">驳回</el-button>
+    <div class="admin-table-card">
+      <el-table v-loading="loading" :data="records" stripe row-key="id">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div class="expand">
+              <p><strong>简介：</strong>{{ row.intro || '（未填写）' }}</p>
+              <p>
+                <strong>来源链接：</strong>
+                <a v-if="isSafeHttpUrl(row.sourceUrl)" :href="row.sourceUrl" target="_blank" rel="noopener noreferrer">
+                  {{ row.sourceUrl }}
+                </a>
+                <span v-else-if="row.sourceUrl" class="muted">{{ row.sourceUrl }}（链接协议受限）</span>
+                <span v-else class="muted">（未填写）</span>
+              </p>
+              <p v-if="row.rejectReason"><strong>驳回理由：</strong>{{ row.rejectReason }}</p>
+              <p v-if="row.status === 1 && row.bookId">
+                <strong>已生成书籍：</strong>
+                <router-link :to="`/books/${row.bookId}`" class="link">书籍 #{{ row.bookId }} →</router-link>
+              </p>
+            </div>
           </template>
-          <span v-else class="muted tiny">已处理</span>
-        </template>
-      </el-table-column>
-    </el-table>
+        </el-table-column>
+        <el-table-column label="书籍信息" min-width="200">
+          <template #default="{ row }">
+            <div class="title">{{ row.title }}</div>
+            <div class="muted tiny">{{ row.author }} · {{ row.categoryName || '未分类' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="nickname" label="推荐人" width="130" />
+        <el-table-column label="提交时间" width="170">
+          <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag :type="statusOf(row.status).type as any" size="small" effect="plain">
+              {{ statusOf(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <template v-if="row.status === 0">
+              <el-button size="small" type="primary" @click="approve(row)">通过</el-button>
+              <el-button size="small" type="danger" plain @click="openReject(row)">驳回</el-button>
+            </template>
+            <span v-else class="muted tiny">已处理</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
 
     <div class="pager">
       <el-pagination

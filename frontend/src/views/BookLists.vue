@@ -1,20 +1,21 @@
 <template>
   <div class="page">
-    <div class="page-head">
+    <header class="page-hero">
       <div>
+        <span class="page-hero-kicker">CURATED ANTHOLOGIES</span>
         <h1>书单广场</h1>
-        <p class="muted small">书友整理的主题书单，找到你的下一本</p>
+        <p class="page-hero-sub">书友整理的主题阅读清单，顺着一份好书单发现下一本</p>
       </div>
       <el-button type="primary" round @click="openCreate">
         <el-icon><Plus /></el-icon>
-        创建书单
+        <span>创建书单</span>
       </el-button>
-    </div>
+    </header>
 
     <div class="card pad toolbar">
       <el-input
         v-model="keyword"
-        placeholder="搜索书单名称或简介"
+        placeholder="搜索书单名称或简介…"
         clearable
         class="kw"
         @keyup.enter="apply"
@@ -23,42 +24,57 @@
           <el-icon><Search /></el-icon>
         </template>
       </el-input>
-      <el-radio-group v-model="sortBy" @change="apply">
+      <el-radio-group v-model="sortBy" size="small" @change="apply">
         <el-radio-button value="new">最新</el-radio-button>
         <el-radio-button value="hot">最热</el-radio-button>
       </el-radio-group>
-      <el-button type="primary" @click="apply">搜索</el-button>
+      <el-button type="primary" round @click="apply">搜索</el-button>
     </div>
 
     <div v-loading="loading" class="list-grid">
-      <div v-for="list in lists" :key="list.id" class="list-card card">
-        <div class="list-head">
-          <div class="flex-between">
-            <router-link :to="`/booklists/${list.id}`" class="list-title">{{ list.title }}</router-link>
-            <el-tag v-if="list.isPublic === 0" size="small" type="info" effect="plain">私密</el-tag>
+      <article v-for="list in lists" :key="list.id" class="list-card card">
+        <div class="card-ribbon" :style="{ background: coverAccent(list.title) }"></div>
+        <div class="card-body">
+          <div class="list-head">
+            <div class="flex-between top-row">
+              <router-link :to="`/booklists/${list.id}`" class="list-title">{{ list.title }}</router-link>
+              <div class="flex badges">
+                <el-tag v-if="list.isPublic === 0" size="small" type="info" effect="plain">私密</el-tag>
+                <span class="book-num">{{ list.itemCount }} 本</span>
+              </div>
+            </div>
+            <p class="muted small line-clamp-2">{{ list.description || '这个书单还没有简介' }}</p>
           </div>
-          <p class="muted small line-clamp-2">{{ list.description || '这个书单还没有简介' }}</p>
+
+          <div class="list-foot">
+            <router-link :to="`/users/${list.userId}`" class="flex">
+              <el-avatar :size="26" :src="list.avatar || undefined" class="creator-avatar">
+                {{ firstChar(list.nickname) }}
+              </el-avatar>
+              <div>
+                <div class="flex wrap">
+                  <span class="creator-name user-link">{{ list.nickname }}</span>
+                  <span v-if="list.authorLevel" class="level-pill">Lv.{{ list.authorLevel }}</span>
+                </div>
+                <div class="muted tiny">{{ list.subscribeCount }} 人订阅</div>
+              </div>
+            </router-link>
+            <div>
+              <el-button
+                v-if="!isMine(list)"
+                size="small"
+                round
+                :type="list.subscribed ? 'default' : 'primary'"
+                plain
+                @click="toggleSubscribe(list)"
+              >
+                {{ list.subscribed ? '已订阅' : '订阅' }}
+              </el-button>
+              <el-tag v-else size="small" effect="plain" type="success">我的书单</el-tag>
+            </div>
+          </div>
         </div>
-        <div class="list-foot">
-          <div class="flex">
-            <el-avatar :size="24" :src="list.avatar || undefined">{{ firstChar(list.nickname) }}</el-avatar>
-            <span class="muted tiny">{{ list.nickname }}</span>
-          </div>
-          <div class="flex">
-            <span class="muted tiny">{{ list.itemCount }} 本</span>
-            <el-button
-              v-if="!isMine(list)"
-              size="small"
-              :type="list.subscribed ? 'default' : 'primary'"
-              plain
-              @click="toggleSubscribe(list)"
-            >
-              {{ list.subscribed ? '已订阅' : '订阅' }}
-            </el-button>
-            <el-tag v-else size="small" effect="plain">我的</el-tag>
-          </div>
-        </div>
-      </div>
+      </article>
     </div>
 
     <el-empty v-if="!lists.length && !loading" description="还没有公开书单，创建第一个吧" />
@@ -74,7 +90,7 @@
       />
     </div>
 
-    <el-dialog v-model="createVisible" title="创建书单" width="440px">
+    <el-dialog v-model="createVisible" title="创建书单" width="460px">
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-form-item label="书单名称" prop="title">
           <el-input v-model="form.title" maxlength="100" show-word-limit placeholder="例如：硬核科幻入门" />
@@ -94,8 +110,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">创建</el-button>
+        <el-button round @click="createVisible = false">取消</el-button>
+        <el-button round type="primary" :loading="submitting" @click="submit">创建</el-button>
       </template>
     </el-dialog>
   </div>
@@ -107,7 +123,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { createBookList, getBookLists, subscribeBookList } from '@/api/booklist'
 import { useUserStore } from '@/stores/user'
-import { firstChar } from '@/utils/format'
+import { coverAccent, firstChar } from '@/utils/format'
 import type { BookList } from '@/types'
 
 const router = useRouter()
@@ -204,23 +220,11 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 18px;
-  gap: 12px;
-}
-
-.page-head h1 {
-  font-size: 30px;
-}
-
 .toolbar {
   display: flex;
   gap: 12px;
   align-items: center;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
   flex-wrap: wrap;
 }
 
@@ -230,33 +234,74 @@ onMounted(load)
 
 .list-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 18px;
-  min-height: 160px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 20px;
+  min-height: 180px;
 }
 
 .list-card {
-  padding: 18px 20px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .list-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   box-shadow: var(--shadow-md);
 }
 
+.card-ribbon {
+  height: 5px;
+  width: 100%;
+}
+
+.card-body {
+  padding: 20px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  flex: 1;
+}
+
+.top-row {
+  align-items: flex-start;
+  gap: 10px;
+}
+
 .list-title {
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
-  font-size: 17px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  transition: color 0.16s ease;
+}
+
+.list-card:hover .list-title {
+  color: var(--primary);
+}
+
+.badges {
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.book-num {
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-weight: 500;
 }
 
 .list-head p {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   min-height: 44px;
+  line-height: 1.7;
 }
 
 .list-foot {
@@ -264,13 +309,27 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   border-top: 1px dashed var(--line);
-  padding-top: 12px;
+  padding-top: 14px;
+}
+
+.creator-avatar {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.creator-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.2;
 }
 
 .pager {
   display: flex;
   justify-content: center;
-  margin-top: 26px;
+  margin-top: 28px;
 }
 
 @media (max-width: 720px) {

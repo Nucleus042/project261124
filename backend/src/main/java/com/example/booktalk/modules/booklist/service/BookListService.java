@@ -20,6 +20,8 @@ import com.example.booktalk.modules.booklist.mapper.BookListMapper;
 import com.example.booktalk.modules.booklist.mapper.BookListSubscribeMapper;
 import com.example.booktalk.modules.booklist.vo.BookListItemVO;
 import com.example.booktalk.modules.booklist.vo.BookListVO;
+import com.example.booktalk.modules.point.service.PointService;
+import com.example.booktalk.modules.point.vo.LevelInfo;
 import com.example.booktalk.modules.user.entity.User;
 import com.example.booktalk.modules.user.service.UserService;
 import com.example.booktalk.security.SecurityUtils;
@@ -44,16 +46,18 @@ public class BookListService {
     private final BookMapper bookMapper;
     private final UserService userService;
     private final ContentGuard contentGuard;
+    private final PointService pointService;
 
     public BookListService(BookListMapper bookListMapper, BookListItemMapper bookListItemMapper,
                            BookListSubscribeMapper subscribeMapper, BookMapper bookMapper,
-                           UserService userService, ContentGuard contentGuard) {
+                           UserService userService, ContentGuard contentGuard, PointService pointService) {
         this.bookListMapper = bookListMapper;
         this.bookListItemMapper = bookListItemMapper;
         this.subscribeMapper = subscribeMapper;
         this.bookMapper = bookMapper;
         this.userService = userService;
         this.contentGuard = contentGuard;
+        this.pointService = pointService;
     }
 
     // ------------------------------------------------------------------ 查询
@@ -95,6 +99,8 @@ public class BookListService {
         Long userId = SecurityUtils.userId();
         LambdaQueryWrapper<BookListSubscribe> subWrapper = new LambdaQueryWrapper<BookListSubscribe>()
                 .eq(BookListSubscribe::getUserId, userId)
+                .inSql(BookListSubscribe::getListId,
+                        "select id from book_list where is_public = 1 and deleted = 0")
                 .orderByDesc(BookListSubscribe::getCreateTime);
         Page<BookListSubscribe> subPage = subscribeMapper.selectPage(
                 new Page<>(query.getCurrent(), query.getSize()), subWrapper);
@@ -167,22 +173,25 @@ public class BookListService {
         list.setIsPublic(isPublic);
         list.setSubscribeCount(0);
         bookListMapper.insert(list);
+        pointService.award(list.getUserId(), "booklist", 15, "book_list", list.getId(),
+                "创建书单《" + list.getTitle() + "》", true, 3);
         return list.getId();
     }
 
     @Transactional
     public void update(Long id, BookListDTO dto) {
-        requireOwned(id);
+        BookList existing = requireOwned(id);
         contentGuard.checkSensitive(dto.getTitle(), dto.getDescription());
         if (dto.getIsPublic() != null && dto.getIsPublic() != 0 && dto.getIsPublic() != 1) {
             throw new BizException("书单可见性参数不合法");
         }
-        BookList update = new BookList();
-        update.setId(id);
-        update.setTitle(dto.getTitle().trim());
-        update.setDescription(dto.getDescription());
-        update.setIsPublic(dto.getIsPublic());
-        bookListMapper.updateById(update);
+        Integer nextPublic = dto.getIsPublic() == null ? existing.getIsPublic() : dto.getIsPublic();
+        String desc = StringUtils.isBlank(dto.getDescription()) ? null : dto.getDescription().trim();
+        bookListMapper.update(null, new LambdaUpdateWrapper<BookList>()
+                .eq(BookList::getId, id)
+                .set(BookList::getTitle, dto.getTitle().trim())
+                .set(BookList::getDescription, desc)
+                .set(BookList::getIsPublic, nextPublic));
     }
 
     @Transactional
@@ -303,6 +312,9 @@ public class BookListService {
             vo.setNickname(user == null ? "已注销用户"
                     : StringUtils.isBlank(user.getNickname()) ? user.getUsername() : user.getNickname());
             vo.setAvatar(user == null ? null : user.getAvatar());
+            LevelInfo levelInfo = LevelInfo.fromPoints(user == null ? 0 : user.getPoints());
+            vo.setAuthorLevel(levelInfo.getLevel());
+            vo.setAuthorLevelName(levelInfo.getLevelName());
             vo.setItemCount(itemsByList.getOrDefault(list.getId(), List.of()).size());
             vo.setSubscribed(subscribedIds.contains(list.getId()));
             if (withBooks) {

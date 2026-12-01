@@ -347,4 +347,72 @@ CREATE TABLE `operation_log` (
   KEY `idx_admin_time` (`admin_id`,`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理操作日志';
 
+-- ------------------------------------------------------------
+-- 书友关注（P2，FR-706，物理删除）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `user_follow`;
+CREATE TABLE `user_follow` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `follower_id` bigint unsigned NOT NULL COMMENT '关注者',
+  `followee_id` bigint unsigned NOT NULL COMMENT '被关注者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_follower_followee` (`follower_id`,`followee_id`),
+  KEY `idx_followee` (`followee_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='书友关注';
+
+-- ------------------------------------------------------------
+-- 书友私信（P2，FR-707，物理表）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `private_message`;
+CREATE TABLE `private_message` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `sender_id` bigint unsigned NOT NULL,
+  `receiver_id` bigint unsigned NOT NULL,
+  `content` varchar(1000) NOT NULL,
+  `is_read` tinyint NOT NULL DEFAULT 0 COMMENT '0 未读 1 已读',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_pair_time` (`sender_id`,`receiver_id`,`create_time`),
+  KEY `idx_receiver_read` (`receiver_id`,`is_read`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='书友私信';
+
+-- ------------------------------------------------------------
+-- 系统站内通知（P2，FR-707，物理表）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `notification`;
+CREATE TABLE `notification` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL COMMENT '接收用户',
+  `actor_id` bigint unsigned DEFAULT NULL COMMENT '触发者用户id',
+  `type` varchar(30) NOT NULL COMMENT 'review_reply/post_reply/review_like/post_like/follow/recommend/report/system',
+  `title` varchar(120) NOT NULL,
+  `content` varchar(500) DEFAULT NULL,
+  `target_type` varchar(30) DEFAULT NULL COMMENT 'book/post/book_list/user/recommend/report',
+  `target_id` bigint unsigned DEFAULT NULL,
+  `is_read` tinyint NOT NULL DEFAULT 0 COMMENT '0 未读 1 已读',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_read_time` (`user_id`,`is_read`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='站内通知';
+
+-- ------------------------------------------------------------
+-- 积分流水（P2，FR-708，物理表）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `point_log`;
+CREATE TABLE `point_log` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `action` varchar(50) NOT NULL COMMENT 'review/review_featured/booklist/post/recommend_approved',
+  `delta` int NOT NULL COMMENT '积分变动值',
+  `balance` int NOT NULL COMMENT '变动后余额',
+  `ref_type` varchar(30) DEFAULT NULL,
+  `ref_id` bigint unsigned DEFAULT NULL,
+  `remark` varchar(255) DEFAULT NULL,
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_time` (`user_id`,`create_time`),
+  KEY `idx_user_action_ref` (`user_id`,`action`,`ref_type`,`ref_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户积分流水';
+
 SET FOREIGN_KEY_CHECKS = 1;

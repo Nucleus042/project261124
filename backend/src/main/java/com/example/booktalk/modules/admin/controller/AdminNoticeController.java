@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,8 +33,8 @@ public class AdminNoticeController {
     }
 
     @GetMapping
-    public Result<PageResult<Notice>> list(PageQuery query) {
-        return Result.ok(noticeService.adminPage(query));
+    public Result<PageResult<Notice>> list(PageQuery query, @RequestParam(required = false) Integer type) {
+        return Result.ok(noticeService.adminPage(query, type));
     }
 
     @PostMapping

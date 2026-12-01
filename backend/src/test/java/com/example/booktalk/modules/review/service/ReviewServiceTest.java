@@ -3,9 +3,12 @@ package com.example.booktalk.modules.review.service;
 import com.example.booktalk.MybatisTestSupport;
 import com.example.booktalk.common.BizException;
 import com.example.booktalk.common.ContentGuard;
+import com.example.booktalk.modules.admin.service.AdminLogService;
 import com.example.booktalk.modules.book.entity.Book;
 import com.example.booktalk.modules.book.mapper.BookMapper;
 import com.example.booktalk.modules.book.service.BookService;
+import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
 import com.example.booktalk.modules.review.dto.ReviewDTO;
 import com.example.booktalk.modules.review.entity.Review;
 import com.example.booktalk.modules.review.entity.ReviewReply;
@@ -48,6 +51,12 @@ class ReviewServiceTest {
     private UserService userService;
     @Mock
     private BookService bookService;
+    @Mock
+    private PointService pointService;
+    @Mock
+    private NotificationService notificationService;
+    @Mock
+    private AdminLogService adminLogService;
     @Spy
     private ContentGuard contentGuard = new ContentGuard("");
 

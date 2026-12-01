@@ -1,6 +1,7 @@
 package com.example.booktalk.modules.notice.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.booktalk.common.BizException;
 import com.example.booktalk.common.ContentGuard;
@@ -37,10 +38,13 @@ public class NoticeService {
         return noticeMapper.selectList(wrapper);
     }
 
-    public PageResult<Notice> adminPage(PageQuery query) {
+    public PageResult<Notice> adminPage(PageQuery query, Integer type) {
         LambdaQueryWrapper<Notice> wrapper = new LambdaQueryWrapper<Notice>()
                 .orderByAsc(Notice::getType).orderByAsc(Notice::getSort)
                 .orderByDesc(Notice::getCreateTime);
+        if (type != null) {
+            wrapper.eq(Notice::getType, type);
+        }
         Page<Notice> page = noticeMapper.selectPage(new Page<>(query.getCurrent(), query.getSize()), wrapper);
         return PageResult.of(page.getRecords(), page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -60,9 +64,15 @@ public class NoticeService {
             throw new BizException(404, "公告不存在");
         }
         Notice notice = new Notice();
-        notice.setId(id);
         apply(notice, dto);
-        noticeMapper.updateById(notice);
+        noticeMapper.update(null, new LambdaUpdateWrapper<Notice>()
+                .eq(Notice::getId, id)
+                .set(Notice::getTitle, notice.getTitle())
+                .set(Notice::getContent, notice.getContent())
+                .set(Notice::getType, notice.getType())
+                .set(Notice::getImage, notice.getImage())
+                .set(Notice::getSort, notice.getSort())
+                .set(Notice::getStatus, notice.getStatus()));
     }
 
     @Transactional

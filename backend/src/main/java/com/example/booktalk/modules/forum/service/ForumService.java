@@ -8,6 +8,7 @@ import com.example.booktalk.common.BizException;
 import com.example.booktalk.common.ContentGuard;
 import com.example.booktalk.common.PageQuery;
 import com.example.booktalk.common.PageResult;
+import com.example.booktalk.modules.admin.service.AdminLogService;
 import com.example.booktalk.modules.forum.dto.PostDTO;
 import com.example.booktalk.modules.forum.dto.PostUpdateDTO;
 import com.example.booktalk.modules.forum.dto.ReplyDTO;
@@ -21,6 +22,9 @@ import com.example.booktalk.modules.forum.mapper.PostMapper;
 import com.example.booktalk.modules.forum.mapper.ReplyMapper;
 import com.example.booktalk.modules.forum.vo.PostVO;
 import com.example.booktalk.modules.forum.vo.ReplyVO;
+import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
+import com.example.booktalk.modules.point.vo.LevelInfo;
 import com.example.booktalk.modules.user.entity.User;
 import com.example.booktalk.modules.user.service.UserService;
 import com.example.booktalk.security.SecurityUtils;
@@ -47,16 +51,23 @@ public class ForumService {
     private final PostLikeMapper postLikeMapper;
     private final UserService userService;
     private final ContentGuard contentGuard;
+    private final PointService pointService;
+    private final NotificationService notificationService;
+    private final AdminLogService adminLogService;
 
     public ForumService(ForumBoardMapper boardMapper, PostMapper postMapper, ReplyMapper replyMapper,
                         PostLikeMapper postLikeMapper, UserService userService,
-                        ContentGuard contentGuard) {
+                        ContentGuard contentGuard, PointService pointService,
+                        NotificationService notificationService, AdminLogService adminLogService) {
         this.boardMapper = boardMapper;
         this.postMapper = postMapper;
         this.replyMapper = replyMapper;
         this.postLikeMapper = postLikeMapper;
         this.userService = userService;
         this.contentGuard = contentGuard;
+        this.pointService = pointService;
+        this.notificationService = notificationService;
+        this.adminLogService = adminLogService;
     }
 
     // ------------------------------------------------------------------ 板块
@@ -76,11 +87,9 @@ public class ForumService {
 
     @Transactional
     public Long createBoard(ForumBoard board) {
-        if (StringUtils.isBlank(board.getName())) {
-            throw new BizException("板块名称不能为空");
-        }
+        String name = validateBoard(board, null);
         board.setId(null);
-        board.setName(board.getName().trim());
+        board.setName(name);
         if (board.getSort() == null) {
             board.setSort(0);
         }
@@ -90,13 +99,38 @@ public class ForumService {
 
     @Transactional
     public void updateBoard(Long id, ForumBoard board) {
-        requireBoard(id);
+        ForumBoard exists = requireBoard(id);
+        String name = validateBoard(board, id);
         ForumBoard update = new ForumBoard();
         update.setId(id);
-        update.setName(StringUtils.isBlank(board.getName()) ? null : board.getName().trim());
+        update.setName(name);
         update.setDescription(board.getDescription());
-        update.setSort(board.getSort());
+        update.setSort(board.getSort() == null ? exists.getSort() : board.getSort());
         boardMapper.updateById(update);
+    }
+
+    private String validateBoard(ForumBoard board, Long excludeId) {
+        if (StringUtils.isBlank(board.getName())) {
+            throw new BizException("板块名称不能为空");
+        }
+        String name = board.getName().trim();
+        if (name.length() > 50) {
+            throw new BizException("板块名称不能超过 50 个字符");
+        }
+        if (board.getDescription() != null && board.getDescription().length() > 255) {
+            throw new BizException("板块描述不能超过 255 个字符");
+        }
+        contentGuard.checkSensitive(name, board.getDescription());
+        LambdaQueryWrapper<ForumBoard> wrapper = new LambdaQueryWrapper<ForumBoard>()
+                .eq(ForumBoard::getName, name);
+        if (excludeId != null) {
+            wrapper.ne(ForumBoard::getId, excludeId);
+        }
+        Long dup = boardMapper.selectCount(wrapper);
+        if (dup != null && dup > 0) {
+            throw new BizException("板块名称已存在");
+        }
+        return name;
     }
 
     @Transactional
@@ -139,6 +173,17 @@ public class ForumService {
         return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
+    public PageResult<PostVO> userPublicPage(Long userId, PageQuery query) {
+        userService.require(userId);
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getUserId, userId)
+                .eq(Post::getStatus, 1)
+                .orderByDesc(Post::getCreateTime);
+        Page<Post> page = postMapper.selectPage(new Page<>(query.getCurrent(), query.getSize()), wrapper);
+        List<PostVO> records = assemble(page.getRecords(), false);
+        return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
     public PageResult<PostVO> adminPage(PageQuery query) {
         LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
                 .orderByDesc(Post::getCreateTime);
@@ -174,6 +219,12 @@ public class ForumService {
         requireBoard(dto.getBoardId());
         String title = dto.getTitle().trim();
         String content = dto.getContent().trim();
+        if (title.length() < 2) {
+            throw new BizException("标题至少 2 个字符");
+        }
+        if (content.length() < 2) {
+            throw new BizException("内容至少 2 个字符");
+        }
         contentGuard.checkSensitive(title, content);
         Post post = new Post();
         post.setBoardId(dto.getBoardId());
@@ -187,6 +238,8 @@ public class ForumService {
         post.setTop(0);
         post.setStatus(1);
         postMapper.insert(post);
+        pointService.award(post.getUserId(), "post", 10, "post", post.getId(),
+                "发布帖子《" + title + "》", true, 5);
         return post.getId();
     }
 
@@ -194,9 +247,18 @@ public class ForumService {
     public void updatePost(Long id, PostDTO dto) {
         Post post = requirePost(id);
         SecurityUtils.checkOwnerOrAdmin(post.getUserId());
+        if (post.getStatus() != null && post.getStatus() == 0 && !SecurityUtils.isAdmin()) {
+            throw new BizException("该帖子已被管理员隐藏，暂不可编辑");
+        }
         requireBoard(dto.getBoardId());
         String title = dto.getTitle().trim();
         String content = dto.getContent().trim();
+        if (title.length() < 2) {
+            throw new BizException("标题至少 2 个字符");
+        }
+        if (content.length() < 2) {
+            throw new BizException("内容至少 2 个字符");
+        }
         contentGuard.checkSensitive(title, content);
         postMapper.update(null, new LambdaUpdateWrapper<Post>()
                 .eq(Post::getId, id)
@@ -238,6 +300,11 @@ public class ForumService {
                 .eq(PostLike::getPostId, id));
         postMapper.update(null, new LambdaUpdateWrapper<Post>()
                 .eq(Post::getId, id).set(Post::getLikeCount, count == null ? 0 : count));
+        if (liked) {
+            User actor = userService.findById(userId);
+            notificationService.send(post.getUserId(), userId, "post_like",
+                    displayName(actor) + " 赞了你的帖子", post.getTitle(), "post", id);
+        }
         Map<String, Object> data = new HashMap<>();
         data.put("liked", liked);
         data.put("likeCount", count == null ? 0 : count);
@@ -251,6 +318,9 @@ public class ForumService {
             throw new BizException("帖子已被隐藏，无法回复");
         }
         String content = dto.getContent().trim();
+        if (content.isEmpty()) {
+            throw new BizException("回复内容不能为空");
+        }
         contentGuard.checkSensitive(content);
         Long parentId = dto.getParentId() == null ? 0L : dto.getParentId();
         Reply parent = null;
@@ -283,6 +353,14 @@ public class ForumService {
         if (parent != null) {
             vo.setReplyToNickname(displayName(userService.findById(parent.getUserId())));
         }
+
+        String actorName = displayName(author);
+        notificationService.send(post.getUserId(), reply.getUserId(), "post_reply",
+                actorName + " 回复了你的帖子《" + post.getTitle() + "》", content, "post", postId);
+        if (parent != null && !Objects.equals(parent.getUserId(), post.getUserId())) {
+            notificationService.send(parent.getUserId(), reply.getUserId(), "post_reply",
+                    actorName + " 回复了你在帖子中的发言", content, "post", postId);
+        }
         return vo;
     }
 
@@ -313,6 +391,9 @@ public class ForumService {
         }
         replyMapper.deleteBatchIds(toDelete);
         refreshReplyCount(reply.getPostId());
+        if (SecurityUtils.isAdmin() && !Objects.equals(reply.getUserId(), SecurityUtils.userIdOrNull())) {
+            adminLogService.log("content", "删除帖子回复", "reply", id, reply.getContent());
+        }
     }
 
     @Transactional
@@ -408,6 +489,9 @@ public class ForumService {
             User user = users.get(post.getUserId());
             vo.setNickname(displayName(user));
             vo.setAvatar(user == null ? null : user.getAvatar());
+            LevelInfo levelInfo = LevelInfo.fromPoints(user == null ? 0 : user.getPoints());
+            vo.setAuthorLevel(levelInfo.getLevel());
+            vo.setAuthorLevelName(levelInfo.getLevelName());
             vo.setBoardName(boards.get(post.getBoardId()));
             vo.setLiked(likedIds.contains(post.getId()));
             if (withReplies) {

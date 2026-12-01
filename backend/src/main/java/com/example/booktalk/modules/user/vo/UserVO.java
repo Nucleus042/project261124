@@ -16,6 +16,9 @@ public class UserVO {
     private String role;
     private Integer status;
     private Integer points;
+    private Integer level;
+    private String levelName;
+    private Integer nextLevelPoints;
     private LocalDateTime createTime;
     private boolean admin;
 }

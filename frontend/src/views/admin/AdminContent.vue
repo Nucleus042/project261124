@@ -3,9 +3,13 @@
     <el-tabs v-model="tab" @tab-change="onTabChange">
       <el-tab-pane label="书评治理" name="reviews">
         <div class="card pad toolbar">
-          <el-select v-model="reviewStatus" placeholder="全部状态" clearable class="sel" @change="loadReviews">
+          <el-select v-model="reviewStatus" placeholder="全部状态" clearable class="sel" @change="reloadReviews">
             <el-option label="正常显示" :value="1" />
             <el-option label="已隐藏" :value="0" />
+          </el-select>
+          <el-select v-model="reviewFeatured" placeholder="全部加精" clearable class="sel" @change="reloadReviews">
+            <el-option label="仅加精" :value="1" />
+            <el-option label="未加精" :value="0" />
           </el-select>
           <el-input
             v-model="reviewKeyword"
@@ -17,50 +21,54 @@
           <el-button @click="reloadReviews">查询</el-button>
         </div>
 
-        <el-table v-loading="reviewLoading" :data="reviews" stripe>
-          <el-table-column label="书评" min-width="300">
-            <template #default="{ row }">
-              <div class="line-clamp-2 content">{{ row.content }}</div>
-              <div class="muted tiny">
-                {{ row.nickname }} · 《{{ row.bookTitle }}》 · {{ formatDate(row.createTime) }}
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="评分" width="90">
-            <template #default="{ row }">
-              <el-rate :model-value="row.score" disabled size="small" />
-            </template>
-          </el-table-column>
-          <el-table-column prop="likeCount" label="点赞" width="70" />
-          <el-table-column label="加精" width="80">
-            <template #default="{ row }">
-              <el-switch
-                :model-value="row.featured === 1"
-                @change="(value: boolean) => toggleFeatured(row, value)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
-                {{ row.status === 1 ? '正常' : '隐藏' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="160" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                size="small"
-                text
-                type="primary"
-                @click="toggleReviewStatus(row)"
-              >
-                {{ row.status === 1 ? '隐藏' : '恢复' }}
-              </el-button>
-              <el-button size="small" text type="danger" @click="removeReview(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="admin-table-card">
+          <el-table v-loading="reviewLoading" :data="reviews" stripe>
+            <el-table-column label="书评" min-width="300">
+              <template #default="{ row }">
+                <div class="line-clamp-2 content">{{ row.content }}</div>
+                <div class="muted tiny">
+                  {{ row.nickname }} ·
+                  <router-link :to="`/books/${row.bookId}`" class="book-ref">《{{ row.bookTitle }}》</router-link>
+                  · {{ formatDate(row.createTime) }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="评分" width="90">
+              <template #default="{ row }">
+                <el-rate :model-value="row.score" disabled size="small" />
+              </template>
+            </el-table-column>
+            <el-table-column prop="likeCount" label="点赞" width="70" />
+            <el-table-column label="加精" width="80">
+              <template #default="{ row }">
+                <el-switch
+                  :model-value="row.featured === 1"
+                  @change="(value: boolean) => toggleFeatured(row, value)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
+                  {{ row.status === 1 ? '正常' : '隐藏' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="160" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  text
+                  type="primary"
+                  @click="toggleReviewStatus(row)"
+                >
+                  {{ row.status === 1 ? '隐藏' : '恢复' }}
+                </el-button>
+                <el-button size="small" text type="danger" @click="removeReview(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -86,47 +94,49 @@
           <el-button @click="reloadPosts">查询</el-button>
         </div>
 
-        <el-table v-loading="postLoading" :data="posts" stripe>
-          <el-table-column label="帖子" min-width="260">
-            <template #default="{ row }">
-              <div class="title line-clamp-1">{{ row.title }}</div>
-              <div class="muted tiny">
-                {{ row.boardName }} · {{ row.nickname }} · {{ formatDate(row.createTime) }}
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="回复/浏览" width="110">
-            <template #default="{ row }">{{ row.replyCount }} / {{ row.viewCount }}</template>
-          </el-table-column>
-          <el-table-column label="置顶" width="70">
-            <template #default="{ row }">
-              <el-switch :model-value="row.top === 1" @change="(v: boolean) => togglePost(row, { top: v ? 1 : 0 })" />
-            </template>
-          </el-table-column>
-          <el-table-column label="加精" width="70">
-            <template #default="{ row }">
-              <el-switch
-                :model-value="row.featured === 1"
-                @change="(v: boolean) => togglePost(row, { featured: v ? 1 : 0 })"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
-                {{ row.status === 1 ? '正常' : '隐藏' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <el-button size="small" text type="primary" @click="togglePostStatus(row)">
-                {{ row.status === 1 ? '隐藏' : '恢复' }}
-              </el-button>
-              <el-button size="small" text type="danger" @click="removePost(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="admin-table-card">
+          <el-table v-loading="postLoading" :data="posts" stripe>
+            <el-table-column label="帖子" min-width="260">
+              <template #default="{ row }">
+                <div class="title line-clamp-1">{{ row.title }}</div>
+                <div class="muted tiny">
+                  {{ row.boardName }} · {{ row.nickname }} · {{ formatDate(row.createTime) }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="回复/浏览" width="110">
+              <template #default="{ row }">{{ row.replyCount }} / {{ row.viewCount }}</template>
+            </el-table-column>
+            <el-table-column label="置顶" width="70">
+              <template #default="{ row }">
+                <el-switch :model-value="row.top === 1" @change="(v: boolean) => togglePost(row, { top: v ? 1 : 0 })" />
+              </template>
+            </el-table-column>
+            <el-table-column label="加精" width="70">
+              <template #default="{ row }">
+                <el-switch
+                  :model-value="row.featured === 1"
+                  @change="(v: boolean) => togglePost(row, { featured: v ? 1 : 0 })"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
+                  {{ row.status === 1 ? '正常' : '隐藏' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" text type="primary" @click="togglePostStatus(row)">
+                  {{ row.status === 1 ? '隐藏' : '恢复' }}
+                </el-button>
+                <el-button size="small" text type="danger" @click="removePost(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -141,31 +151,44 @@
       </el-tab-pane>
 
       <el-tab-pane label="书单治理" name="booklists">
-        <el-table v-loading="listLoading" :data="bookLists" stripe>
-          <el-table-column label="书单" min-width="240">
-            <template #default="{ row }">
-              <div class="title">{{ row.title }}</div>
-              <div class="muted tiny">{{ row.nickname }} · {{ row.itemCount }} 本</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="可见性" width="100">
-            <template #default="{ row }">
-              <el-tag size="small" effect="plain" :type="row.isPublic === 1 ? 'success' : 'info'">
-                {{ row.isPublic === 1 ? '公开' : '私密' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="subscribeCount" label="订阅" width="80" />
-          <el-table-column label="创建时间" width="165">
-            <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right">
-            <template #default="{ row }">
-              <el-button size="small" text @click="router.push(`/booklists/${row.id}`)">查看</el-button>
-              <el-button size="small" text type="danger" @click="removeBookList(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div class="card pad toolbar">
+          <el-input
+            v-model="listKeyword"
+            placeholder="搜索书单标题"
+            clearable
+            class="kw"
+            @keyup.enter="reloadBookLists"
+          />
+          <el-button @click="reloadBookLists">查询</el-button>
+        </div>
+
+        <div class="admin-table-card">
+          <el-table v-loading="listLoading" :data="bookLists" stripe>
+            <el-table-column label="书单" min-width="240">
+              <template #default="{ row }">
+                <div class="title">{{ row.title }}</div>
+                <div class="muted tiny">{{ row.nickname }} · {{ row.itemCount }} 本</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="可见性" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" effect="plain" :type="row.isPublic === 1 ? 'success' : 'info'">
+                  {{ row.isPublic === 1 ? '公开' : '私密' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="subscribeCount" label="订阅" width="80" />
+            <el-table-column label="创建时间" width="165">
+              <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="120" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" text @click="router.push(`/booklists/${row.id}`)">查看</el-button>
+                <el-button size="small" text type="danger" @click="removeBookList(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="pager">
           <el-pagination
@@ -208,6 +231,7 @@ const reviews = ref<Review[]>([])
 const reviewTotal = ref(0)
 const reviewPage = ref(1)
 const reviewStatus = ref<number | undefined>(undefined)
+const reviewFeatured = ref<number | undefined>(undefined)
 const reviewKeyword = ref('')
 const reviewLoading = ref(false)
 
@@ -220,6 +244,7 @@ const postLoading = ref(false)
 const bookLists = ref<BookList[]>([])
 const listTotal = ref(0)
 const listPage = ref(1)
+const listKeyword = ref('')
 const listLoading = ref(false)
 
 async function loadReviews() {
@@ -227,6 +252,7 @@ async function loadReviews() {
   try {
     const data = await getAdminReviews({
       status: reviewStatus.value,
+      featured: reviewFeatured.value,
       keyword: reviewKeyword.value || undefined,
       current: reviewPage.value,
       size: pageSize
@@ -317,12 +343,21 @@ async function removePost(row: Post) {
 async function loadBookLists() {
   listLoading.value = true
   try {
-    const data = await getAdminBookLists({ current: listPage.value, size: pageSize })
+    const data = await getAdminBookLists({
+      keyword: listKeyword.value || undefined,
+      current: listPage.value,
+      size: pageSize
+    })
     bookLists.value = data.records
     listTotal.value = data.total
   } finally {
     listLoading.value = false
   }
+}
+
+function reloadBookLists() {
+  listPage.value = 1
+  loadBookLists()
 }
 
 function changeListPage(page: number) {
@@ -369,6 +404,14 @@ onMounted(() => {
 .content {
   font-size: 13px;
   color: #4a4538;
+}
+
+.book-ref {
+  color: var(--primary);
+}
+
+.book-ref:hover {
+  text-decoration: underline;
 }
 
 .title {

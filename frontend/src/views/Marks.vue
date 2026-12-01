@@ -1,12 +1,13 @@
 <template>
   <div class="page">
-    <div class="page-head">
+    <header class="page-hero">
       <div>
+        <span class="page-hero-kicker">READING LOG</span>
         <h1>我的标记</h1>
-        <p class="muted small">想读、在读、读过的书都在这里</p>
+        <p class="page-hero-sub">共 {{ total }} 本记录 · 想读、在读与读过的每本书都在这里</p>
       </div>
       <el-button round plain @click="router.push('/books')">去书库找书</el-button>
-    </div>
+    </header>
 
     <el-tabs v-model="activeTab" class="tabs" @tab-change="onTabChange">
       <el-tab-pane label="全部" name="all" />
@@ -18,27 +19,32 @@
     <div v-loading="loading" class="card pad list">
       <div v-for="item in marks" :key="item.id" class="mark-row">
         <router-link :to="`/books/${item.bookId}`" class="cover-link">
-          <BookCover :book="{ title: item.bookTitle, author: item.bookAuthor, cover: item.bookCover }" width="72px" radius="6px" />
+          <BookCover
+            :book="{ title: item.bookTitle, author: item.bookAuthor, cover: item.bookCover }"
+            width="68px"
+            radius="6px"
+          />
         </router-link>
         <div class="grow">
           <router-link :to="`/books/${item.bookId}`" class="book-title">{{ item.bookTitle }}</router-link>
           <div class="muted small">{{ item.bookAuthor }}</div>
           <div class="muted tiny">评分 {{ Number(item.avgScore || 0).toFixed(1) }} · {{ item.reviewCount }} 条书评</div>
         </div>
-        <el-tag :type="tagType(item.status)" effect="plain">{{ markText[item.status] }}</el-tag>
-        <div class="actions">
-          <el-dropdown trigger="click" @command="(status: number) => changeMark(item.bookId, status)">
-            <el-button size="small" text>改状态</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item :command="1">想读</el-dropdown-item>
-                <el-dropdown-item :command="2">在读</el-dropdown-item>
-                <el-dropdown-item :command="3">读过</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-          <el-button size="small" text type="danger" @click="remove(item.bookId)">取消</el-button>
+
+        <div class="status-pills" role="group" aria-label="切换阅读状态">
+          <button
+            v-for="s in [1, 2, 3]"
+            :key="s"
+            type="button"
+            class="s-pill"
+            :class="{ active: item.status === s }"
+            @click="item.status !== s && changeMark(item.bookId, s)"
+          >
+            {{ markText[s] }}
+          </button>
         </div>
+
+        <el-button size="small" text type="danger" @click="remove(item.bookId)">取消</el-button>
       </div>
 
       <el-empty v-if="!marks.length && !loading" description="还没有标记，去书库挑一本吧" />
@@ -73,10 +79,6 @@ const total = ref(0)
 const current = ref(1)
 const size = 10
 const loading = ref(false)
-
-function tagType(status: number) {
-  return status === 1 ? 'info' : status === 2 ? 'warning' : 'success'
-}
 
 function currentStatus() {
   return activeTab.value === 'all' ? undefined : Number(activeTab.value)
@@ -120,32 +122,21 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 10px;
-  gap: 12px;
-}
-
-.page-head h1 {
-  font-size: 30px;
-}
-
 .tabs {
-  margin-bottom: 6px;
+  margin-bottom: 10px;
 }
 
 .list {
-  min-height: 200px;
+  min-height: 220px;
 }
 
 .mark-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 14px 0;
+  padding: 16px 6px;
   border-bottom: 1px dashed var(--line);
+  flex-wrap: wrap;
 }
 
 .mark-row:last-child {
@@ -157,14 +148,46 @@ onMounted(load)
 }
 
 .book-title {
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
-  font-size: 16px;
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
-.actions {
-  display: flex;
-  align-items: center;
+.book-title:hover {
+  color: var(--primary);
+}
+
+.status-pills {
+  display: inline-flex;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
   gap: 2px;
+}
+
+.s-pill {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.s-pill:hover {
+  color: var(--ink);
+}
+
+.s-pill.active {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 500;
+  cursor: default;
 }
 
 .pager {

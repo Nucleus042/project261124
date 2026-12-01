@@ -1,19 +1,30 @@
-const palettes = [
-  ['#2f6f5f', '#5f9b82'],
-  ['#7a4b3a', '#b07a5a'],
-  ['#3c4f76', '#6f86b5'],
-  ['#6b4a6e', '#a07aa8'],
-  ['#8a6a2f', '#c4a05a'],
-  ['#37514f', '#7c9c93']
+const palettes: [string, string][] = [
+  ['#1f4d43', '#498272'], // 松烟墨绿
+  ['#2a4463', '#5a789a'], // 黛青苍蓝
+  ['#714233', '#aa6e57'], // 赭石檀褐
+  ['#513d5e', '#866b96'], // 暮紫丁香
+  ['#6a5228', '#a9874c'], // 缃金古铜
+  ['#2e4e4a', '#5f8b84'], // 墨玉青瓷
+  ['#4b3b34', '#81695c'], // 焦茶书脊
+  ['#24495c', '#517b8e']  // 远山青灰
 ]
 
-export function coverGradient(title: string): string {
+function hashTitle(title: string): number {
   let hash = 0
   for (let i = 0; i < title.length; i++) {
     hash = (hash * 31 + title.charCodeAt(i)) % 997
   }
-  const pair = palettes[hash % palettes.length]
-  return `linear-gradient(145deg, ${pair[0]}, ${pair[1]})`
+  return Math.abs(hash)
+}
+
+export function coverAccent(title: string): string {
+  const pair = palettes[hashTitle(title) % palettes.length]
+  return pair[0]
+}
+
+export function coverGradient(title: string): string {
+  const pair = palettes[hashTitle(title) % palettes.length]
+  return `linear-gradient(150deg, ${pair[0]} 0%, ${pair[1]} 100%)`
 }
 
 export function firstChar(text?: string): string {

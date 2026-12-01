@@ -3,11 +3,13 @@ package com.example.booktalk.modules.booklist.controller;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.example.booktalk.common.PageQuery;
 import com.example.booktalk.common.PageResult;
+import com.example.booktalk.common.RateLimiter;
 import com.example.booktalk.common.Result;
 import com.example.booktalk.modules.booklist.dto.BookListDTO;
 import com.example.booktalk.modules.booklist.dto.BookListItemDTO;
 import com.example.booktalk.modules.booklist.service.BookListService;
 import com.example.booktalk.modules.booklist.vo.BookListVO;
+import com.example.booktalk.security.SecurityUtils;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,9 +28,11 @@ import java.util.Map;
 public class BookListController {
 
     private final BookListService bookListService;
+    private final RateLimiter rateLimiter;
 
-    public BookListController(BookListService bookListService) {
+    public BookListController(BookListService bookListService, RateLimiter rateLimiter) {
         this.bookListService = bookListService;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping
@@ -58,6 +62,7 @@ public class BookListController {
     @PostMapping
     @SaCheckLogin
     public Result<Long> create(@Valid @RequestBody BookListDTO dto) {
+        rateLimiter.check("booklist:" + SecurityUtils.userId(), 10, 60, "创建书单过于频繁，请稍后再试");
         return Result.ok(bookListService.create(dto));
     }
 

@@ -1,20 +1,19 @@
 <template>
   <div class="page">
-    <div class="page-head">
+    <header class="page-hero">
       <div>
+        <span class="page-hero-kicker">RECOMMEND A BOOK</span>
         <h1>推荐书籍</h1>
-        <p class="muted small">把书库里没有的好书推荐给平台，管理员审核通过后即可上架</p>
+        <p class="page-hero-sub">把书库里还没有的好书推荐给平台，管理员审核通过后即可正式上架</p>
       </div>
-      <router-link to="/recommend/my" class="muted small" @click.prevent="scrollToMine">
-        我的推荐 ↓
-      </router-link>
-    </div>
+      <el-button round plain @click="scrollToMine">我的推荐 ↓</el-button>
+    </header>
 
     <div class="layout">
       <section class="card pad form-card">
-        <div class="flex-between">
-          <h3 class="card-title">书籍信息</h3>
-          <el-button size="small" text :loading="checking" @click="checkDuplicate">去重检测</el-button>
+        <div class="flex-between form-top">
+          <h3 class="card-title">填写书籍信息</h3>
+          <el-button size="small" round plain :loading="checking" @click="checkDuplicate">去重检测</el-button>
         </div>
 
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="form">
@@ -29,9 +28,15 @@
 
           <div class="grid-2">
             <el-form-item label="分类" prop="categoryId">
-              <el-select v-model="form.categoryId" placeholder="选择分类" style="width: 100%">
-                <el-option v-for="cat in categories" :key="cat.id" :label="cat.name" :value="cat.id" />
-              </el-select>
+              <el-tree-select
+                v-model="form.categoryId"
+                :data="categoryTree"
+                :props="{ label: 'name', value: 'id', children: 'children' }"
+                check-strictly
+                clearable
+                placeholder="选择分类"
+                style="width: 100%"
+              />
             </el-form-item>
             <el-form-item label="封面（选填）">
               <el-upload
@@ -68,24 +73,49 @@
 
           <el-alert
             v-if="duplicate"
-            :type="duplicate.type"
+            :type="duplicate.type as any"
             :title="duplicate.title"
-            :description="duplicate.description"
             show-icon
             :closable="false"
             class="dup-tip"
-          />
+          >
+            <template #default>
+              <span>{{ duplicate.description }}</span>
+              <router-link v-if="duplicate.bookId" :to="`/books/${duplicate.bookId}`" class="link">
+                前往书籍详情 →
+              </router-link>
+            </template>
+          </el-alert>
 
           <el-button type="primary" round class="submit" :loading="submitting" @click="submit">
             提交推荐
           </el-button>
-          <p class="muted tiny">
+          <p class="muted tiny submit-note">
             提示：平台只收录书籍元数据与外链，不提交、不存储小说正文。
           </p>
         </el-form>
       </section>
 
       <aside class="side">
+        <div class="card pad preview-card">
+          <span class="preview-label">实时封面预览</span>
+          <div class="preview-stage">
+            <BookCover
+              :book="{
+                title: form.title || '待荐书目',
+                author: form.author || '作者名',
+                cover: form.cover
+              }"
+              width="126px"
+              radius="10px"
+            />
+          </div>
+          <div class="preview-meta">
+            <strong class="line-clamp-1">{{ form.title || '待荐书目' }}</strong>
+            <span class="muted tiny">{{ form.author || '作者名' }}</span>
+          </div>
+        </div>
+
         <div class="card pad">
           <h3 class="card-title">审核流程</h3>
           <ol class="steps">
@@ -95,6 +125,7 @@
             <li><strong>查看结果</strong><span>驳回时会给出理由</span></li>
           </ol>
         </div>
+
         <div class="card pad tip-card">
           <h3 class="card-title">推荐小贴士</h3>
           <p class="muted small">
@@ -106,7 +137,10 @@
 
     <section id="my-recommends" class="section">
       <div class="section-head">
-        <h2 class="section-title">我的推荐</h2>
+        <div>
+          <span class="section-kicker">SUBMISSIONS</span>
+          <h2 class="section-title">我的推荐</h2>
+        </div>
         <span class="muted small">共 {{ total }} 条</span>
       </div>
 
@@ -114,7 +148,7 @@
         <div v-for="item in recommends" :key="item.id" class="rec-row">
           <div class="grow">
             <div class="flex wrap">
-              <strong>{{ item.title }}</strong>
+              <strong class="rec-title">{{ item.title }}</strong>
               <span class="muted small">{{ item.author }}</span>
               <el-tag :type="statusOf(item.status).type as any" size="small" effect="plain">
                 {{ statusOf(item.status).label }}
@@ -129,7 +163,7 @@
             <router-link
               v-if="item.status === 1 && item.bookId"
               :to="`/books/${item.bookId}`"
-              class="muted small link"
+              class="small link"
             >
               查看已上架书籍 →
             </router-link>
@@ -157,18 +191,19 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import BookCover from '@/components/BookCover.vue'
 import { checkRecommend, getMyRecommends, submitRecommend } from '@/api/recommend'
-import { getCategories } from '@/api/book'
+import { getCategoryTree } from '@/api/book'
 import { uploadImage } from '@/api/admin'
 import { formatDate, recommendStatus } from '@/utils/format'
-import type { Category, Recommend } from '@/types'
+import type { CategoryTree, Recommend } from '@/types'
 
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const checking = ref(false)
 const loading = ref(false)
-const categories = ref<Category[]>([])
-const duplicate = ref<{ type: string; title: string; description: string } | null>(null)
+const categoryTree = ref<CategoryTree[]>([])
+const duplicate = ref<{ type: string; title: string; description: string; bookId?: number } | null>(null)
 
 const form = reactive({
   title: '',
@@ -181,7 +216,19 @@ const form = reactive({
 
 const rules: FormRules = {
   title: [{ required: true, message: '请输入书名', trigger: 'blur' }],
-  author: [{ required: true, message: '请输入作者', trigger: 'blur' }]
+  author: [{ required: true, message: '请输入作者', trigger: 'blur' }],
+  sourceUrl: [
+    {
+      validator: (_rule, value, cb) => {
+        if (!value || !String(value).trim()) return cb()
+        if (!/^https?:\/\/\S+/i.test(String(value).trim())) {
+          return cb(new Error('来源链接必须以 http:// 或 https:// 开头'))
+        }
+        cb()
+      },
+      trigger: 'blur'
+    }
+  ]
 }
 
 const recommends = ref<Recommend[]>([])
@@ -202,7 +249,8 @@ async function checkDuplicate() {
       duplicate.value = {
         type: 'warning',
         title: `书库中已有《${data.bookTitle}》`,
-        description: '无需重复推荐，可以直接去书籍详情页写书评。'
+        description: '无需重复推荐，可以直接去书籍详情页写书评。',
+        bookId: data.bookId
       }
     } else if (data.pending) {
       duplicate.value = {
@@ -278,34 +326,27 @@ function scrollToMine() {
 }
 
 onMounted(async () => {
-  categories.value = await getCategories()
+  categoryTree.value = await getCategoryTree()
   await loadRecommends()
 })
 </script>
 
 <style scoped>
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 18px;
-  gap: 12px;
-}
-
-.page-head h1 {
-  font-size: 30px;
-}
-
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 22px;
   align-items: start;
+  margin-bottom: 42px;
+}
+
+.form-top {
+  margin-bottom: 14px;
 }
 
 .card-title {
   font-size: 17px;
-  margin-bottom: 14px;
+  margin: 0;
 }
 
 .form {
@@ -326,13 +367,18 @@ onMounted(async () => {
 .cover-box {
   width: 92px;
   height: 128px;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px dashed var(--line);
+  border: 1.5px dashed var(--line-strong);
   display: grid;
   place-items: center;
-  background: #faf7f0;
+  background: var(--paper-soft);
   cursor: pointer;
+  transition: border-color 0.16s ease;
+}
+
+.cover-box:hover {
+  border-color: var(--primary);
 }
 
 .cover-box img {
@@ -358,14 +404,49 @@ onMounted(async () => {
   margin-top: 4px;
 }
 
+.submit-note {
+  margin: 10px 0 0;
+}
+
 .side {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
+.preview-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: linear-gradient(160deg, var(--card), var(--paper-soft));
+}
+
+.preview-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.preview-stage {
+  margin-bottom: 12px;
+}
+
+.preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.preview-meta strong {
+  font-family: var(--font-serif);
+  font-size: 15px;
+}
+
 .steps {
-  margin: 0;
+  margin: 14px 0 0;
   padding-left: 18px;
   display: flex;
   flex-direction: column;
@@ -380,7 +461,7 @@ onMounted(async () => {
 .steps strong {
   display: block;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .steps span {
@@ -388,14 +469,19 @@ onMounted(async () => {
 }
 
 .tip-card {
-  background: linear-gradient(140deg, #fffdf9, #f0f5f1);
+  background: linear-gradient(145deg, var(--card), var(--primary-soft));
+}
+
+.tip-card p {
+  margin: 10px 0 0;
+  line-height: 1.75;
 }
 
 .rec-row {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 0;
+  padding: 15px 0;
   border-bottom: 1px dashed var(--line);
 }
 
@@ -403,14 +489,26 @@ onMounted(async () => {
   border-bottom: none;
 }
 
+.rec-title {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+}
+
 .reject {
   color: var(--danger);
-  font-size: 12px;
-  margin: 6px 0 0;
+  font-size: 12.5px;
+  background: var(--seal-soft);
+  padding: 5px 10px;
+  border-radius: 8px;
+  margin: 8px 0 0;
+  width: fit-content;
 }
 
 .link {
+  display: inline-block;
+  margin-top: 6px;
   color: var(--primary);
+  font-weight: 500;
 }
 
 .pager {

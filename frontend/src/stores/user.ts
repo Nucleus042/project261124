@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import type { UserInfo } from '@/types'
 import * as authApi from '@/api/auth'
+import { getUnreadSummary } from '@/api/message'
 import { TOKEN_KEY, USER_KEY } from '@/api/request'
 
 function readUser(): UserInfo | null {
@@ -14,7 +15,10 @@ function readUser(): UserInfo | null {
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem(TOKEN_KEY) || '',
-    userInfo: readUser() as UserInfo | null
+    userInfo: readUser() as UserInfo | null,
+    unreadNotifications: 0,
+    unreadMessages: 0,
+    unreadTotal: 0
   }),
   getters: {
     isLogin: (state) => !!state.token,
@@ -35,11 +39,28 @@ export const useUserStore = defineStore('user', {
       const token = await authApi.login(payload)
       this.setToken(token)
       await this.fetchMe()
+      await this.fetchUnread()
     },
     async fetchMe() {
       const user = await authApi.getMe()
       this.setUser(user)
       return user
+    },
+    async fetchUnread() {
+      if (!this.token) {
+        this.unreadNotifications = 0
+        this.unreadMessages = 0
+        this.unreadTotal = 0
+        return
+      }
+      try {
+        const data = await getUnreadSummary()
+        this.unreadNotifications = data.notifications || 0
+        this.unreadMessages = data.messages || 0
+        this.unreadTotal = data.total || 0
+      } catch {
+        // 忽略网络或未登录状态瞬时异常
+      }
     },
     async logout() {
       try {
@@ -52,6 +73,9 @@ export const useUserStore = defineStore('user', {
     clear() {
       this.token = ''
       this.userInfo = null
+      this.unreadNotifications = 0
+      this.unreadMessages = 0
+      this.unreadTotal = 0
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
     }

@@ -13,6 +13,8 @@ import com.example.booktalk.modules.book.entity.Book;
 import com.example.booktalk.modules.book.mapper.BookMapper;
 import com.example.booktalk.modules.book.mapper.CategoryMapper;
 import com.example.booktalk.modules.book.service.BookService;
+import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
 import com.example.booktalk.modules.recommend.dto.RecommendDTO;
 import com.example.booktalk.modules.recommend.entity.Recommend;
 import com.example.booktalk.modules.recommend.mapper.RecommendMapper;
@@ -41,11 +43,14 @@ public class RecommendService {
     private final AdminLogService adminLogService;
     private final BookService bookService;
     private final ContentGuard contentGuard;
+    private final PointService pointService;
+    private final NotificationService notificationService;
 
     public RecommendService(RecommendMapper recommendMapper, BookMapper bookMapper,
                             CategoryMapper categoryMapper, UserService userService,
                             AdminLogService adminLogService, BookService bookService,
-                            ContentGuard contentGuard) {
+                            ContentGuard contentGuard, PointService pointService,
+                            NotificationService notificationService) {
         this.recommendMapper = recommendMapper;
         this.bookMapper = bookMapper;
         this.categoryMapper = categoryMapper;
@@ -53,6 +58,8 @@ public class RecommendService {
         this.adminLogService = adminLogService;
         this.bookService = bookService;
         this.contentGuard = contentGuard;
+        this.pointService = pointService;
+        this.notificationService = notificationService;
     }
 
     // ------------------------------------------------------------------ 去重检测
@@ -184,6 +191,13 @@ public class RecommendService {
                 .set(Recommend::getRejectReason, null));
         adminLogService.log("recommend", "通过书籍推荐", "recommend", id,
                 "生成书籍《" + book.getTitle() + "》#" + book.getId());
+        boolean awarded = pointService.award(recommend.getUserId(), "recommend_approved", 30,
+                "recommend", id, "推荐书籍《" + book.getTitle() + "》入库", true, 0);
+        String msg = awarded
+                ? "你推荐的《" + book.getTitle() + "》已通过审核并正式上架，积分 +30"
+                : "你推荐的《" + book.getTitle() + "》已通过审核并正式上架";
+        notificationService.send(recommend.getUserId(), SecurityUtils.userIdOrNull(), "recommend",
+                "书籍推荐已通过审核", msg, "book", book.getId());
         return book.getId();
     }
 
@@ -205,6 +219,10 @@ public class RecommendService {
                 .set(Recommend::getStatus, 2)
                 .set(Recommend::getRejectReason, trimmed));
         adminLogService.log("recommend", "驳回书籍推荐", "recommend", id, trimmed);
+        notificationService.send(recommend.getUserId(), SecurityUtils.userIdOrNull(), "recommend",
+                "书籍推荐未通过审核",
+                "你推荐的《" + recommend.getTitle() + "》被驳回：" + trimmed,
+                "recommend", id);
     }
 
     public Recommend require(Long id) {

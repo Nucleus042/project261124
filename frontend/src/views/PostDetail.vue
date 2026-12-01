@@ -1,25 +1,36 @@
 <template>
-  <div v-if="post" class="page">
+  <div v-if="post" class="page-narrow">
     <el-breadcrumb separator="/" class="crumb">
       <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
       <el-breadcrumb-item :to="{ path: '/forum' }">论坛</el-breadcrumb-item>
       <el-breadcrumb-item>{{ post.boardName }}</el-breadcrumb-item>
     </el-breadcrumb>
 
-    <article class="card pad post">
+    <article class="card post">
       <div class="flex wrap tags">
-        <el-tag v-if="post.top === 1" size="small" type="danger" effect="dark">置顶</el-tag>
-        <el-tag v-if="post.featured === 1" size="small" type="warning" effect="plain">加精</el-tag>
-        <el-tag size="small" effect="plain">{{ post.boardName }}</el-tag>
+        <span v-if="post.top === 1" class="tag-seal">置顶</span>
+        <span v-if="post.featured === 1" class="tag-gold">加精</span>
+        <span class="tag-board">{{ post.boardName }}</span>
         <el-tag v-if="post.status === 0" size="small" type="info" effect="plain">已隐藏</el-tag>
       </div>
 
       <h1 class="title">{{ post.title }}</h1>
 
       <div class="meta">
-        <el-avatar :size="30" :src="post.avatar || undefined">{{ firstChar(post.nickname) }}</el-avatar>
+        <router-link :to="`/users/${post.userId}`">
+          <el-avatar :size="36" :src="post.avatar || undefined" class="author-avatar">
+            {{ firstChar(post.nickname) }}
+          </el-avatar>
+        </router-link>
         <div>
-          <div class="small">{{ post.nickname }}</div>
+          <div class="flex wrap">
+            <router-link :to="`/users/${post.userId}`" class="small author-name user-link">
+              {{ post.nickname }}
+            </router-link>
+            <span v-if="post.authorLevel" class="level-pill">
+              Lv.{{ post.authorLevel }} {{ post.authorLevelName }}
+            </span>
+          </div>
           <div class="muted tiny">{{ formatDate(post.createTime) }} · {{ post.viewCount }} 次浏览</div>
         </div>
       </div>
@@ -27,32 +38,46 @@
       <div class="content">{{ post.content }}</div>
 
       <div class="post-actions">
-        <el-button :type="post.liked ? 'primary' : 'default'" round size="small" @click="toggleLike">
+        <button type="button" class="like-pill" :class="{ liked: post.liked }" @click="toggleLike">
           <el-icon><StarFilled v-if="post.liked" /><Star v-else /></el-icon>
-          {{ post.likeCount }} 赞
-        </el-button>
-        <el-button v-if="canManage" size="small" text type="primary" @click="openEditPost">编辑帖子</el-button>
-        <el-button v-if="canManage" size="small" text type="danger" @click="removePost">删除帖子</el-button>
-        <el-button v-else-if="store.isLogin" size="small" text @click="reportVisible = true">举报</el-button>
+          <span>{{ post.likeCount }} 赞</span>
+        </button>
+        <div class="action-right">
+          <el-button v-if="canManage" size="small" text type="primary" @click="openEditPost">编辑帖子</el-button>
+          <el-button v-if="canManage" size="small" text type="danger" @click="removePost">删除帖子</el-button>
+          <el-button v-else-if="store.isLogin" size="small" text @click="reportVisible = true">举报</el-button>
+        </div>
       </div>
     </article>
 
     <section class="section">
       <div class="section-head">
-        <h2 class="section-title">回复（{{ post.replyCount }}）</h2>
+        <div>
+          <span class="section-kicker">REPLIES</span>
+          <h2 class="section-title">全部回复（{{ post.replyCount }}）</h2>
+        </div>
       </div>
 
       <div class="card pad replies">
         <div v-for="(reply, index) in post.replies" :key="reply.id" class="reply">
-          <el-avatar :size="34" :src="reply.avatar || undefined">{{ firstChar(reply.nickname) }}</el-avatar>
+          <router-link :to="`/users/${reply.userId}`">
+            <el-avatar :size="36" :src="reply.avatar || undefined" class="reply-avatar">
+              {{ firstChar(reply.nickname) }}
+            </el-avatar>
+          </router-link>
           <div class="grow">
-            <div class="flex wrap">
-              <strong class="small">{{ reply.nickname }}</strong>
-              <span v-if="reply.replyToNickname" class="muted tiny">回复 {{ reply.replyToNickname }}</span>
-              <span class="muted tiny">{{ index + 1 }} 楼 · {{ timeAgo(reply.createTime) }}</span>
+            <div class="flex-between wrap">
+              <div class="flex wrap reply-head">
+                <router-link :to="`/users/${reply.userId}`" class="small user-link">
+                  <strong>{{ reply.nickname }}</strong>
+                </router-link>
+                <span v-if="reply.replyToNickname" class="reply-to">回复 @{{ reply.replyToNickname }}</span>
+                <span class="muted tiny">{{ timeAgo(reply.createTime) }}</span>
+              </div>
+              <span class="floor-badge">{{ index + 1 }}F</span>
             </div>
             <p class="reply-content">{{ reply.content }}</p>
-            <div class="flex">
+            <div class="flex reply-ops">
               <el-button size="small" text @click="replyTo(reply)">回复</el-button>
               <el-button
                 v-if="canDeleteReply(reply)"
@@ -73,14 +98,15 @@
 
     <section class="card pad reply-form">
       <template v-if="store.isLogin">
-        <div class="flex-between">
-          <h3 class="small">写下你的回复</h3>
-          <span v-if="parentReply" class="muted tiny">
+        <div class="flex-between form-head">
+          <h3>写下你的回复</h3>
+          <span v-if="parentReply" class="replying-tip">
             正在回复 {{ parentReply.nickname }}
             <el-button text size="small" @click="parentReply = null">取消</el-button>
           </span>
         </div>
         <el-input
+          ref="replyInputRef"
           v-model="replyContent"
           type="textarea"
           :rows="4"
@@ -93,7 +119,7 @@
         </div>
       </template>
       <el-empty v-else description="登录后即可参与讨论">
-        <el-button type="primary" @click="router.push({ path: '/login', query: { redirect: route.fullPath } })">
+        <el-button type="primary" round @click="router.push({ path: '/login', query: { redirect: route.fullPath } })">
           去登录
         </el-button>
       </el-empty>
@@ -122,19 +148,19 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingEdit" @click="submitEditPost">保存</el-button>
+        <el-button round @click="editVisible = false">取消</el-button>
+        <el-button round type="primary" :loading="savingEdit" @click="submitEditPost">保存</el-button>
       </template>
     </el-dialog>
   </div>
 
-  <div v-else class="page loading">
+  <div v-else class="page-narrow loading">
     <el-skeleton :rows="8" animated />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import ReportDialog from '@/components/ReportDialog.vue'
@@ -168,6 +194,7 @@ const editRules: FormRules = {
 const replyContent = ref('')
 const replying = ref(false)
 const parentReply = ref<Reply | null>(null)
+const replyInputRef = ref<any>(null)
 
 const canManage = computed(
   () => store.isLogin && post.value && (store.isAdmin || post.value.userId === store.userInfo?.id)
@@ -199,6 +226,10 @@ function replyTo(reply: Reply) {
   }
   parentReply.value = reply
   replyContent.value = ''
+  nextTick(() => {
+    replyInputRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    replyInputRef.value?.focus?.()
+  })
 }
 
 async function submitReply() {
@@ -267,49 +298,128 @@ async function removePost() {
   router.push('/forum')
 }
 
+watch(
+  () => route.params.id,
+  (val) => {
+    if (route.name === 'post-detail' && val) {
+      load()
+    }
+  }
+)
+
 onMounted(load)
 </script>
 
 <style scoped>
 .crumb {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .post {
-  padding: 28px 32px;
+  padding: 32px 36px;
+  margin-bottom: 34px;
 }
 
 .tags {
   margin-bottom: 12px;
+  gap: 8px;
+}
+
+.tag-seal,
+.tag-gold,
+.tag-board {
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.tag-seal {
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+
+.tag-gold {
+  background: var(--accent-soft);
+  color: #936426;
+}
+
+.tag-board {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
 }
 
 .title {
-  font-size: 28px;
-  line-height: 1.5;
-  margin-bottom: 14px;
+  font-size: 30px;
+  line-height: 1.42;
+  margin-bottom: 16px;
 }
 
 .meta {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 16px;
+  gap: 12px;
+  padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
 
+.author-avatar {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  font-weight: 600;
+}
+
+.author-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .content {
-  padding: 22px 0;
+  padding: 24px 0;
   white-space: pre-wrap;
   word-break: break-word;
-  line-height: 2;
-  color: #3a372e;
-  font-size: 15px;
+  line-height: 2.05;
+  color: var(--ink-soft);
+  font-size: 15.5px;
 }
 
 .post-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.action-right {
+  margin-left: auto;
+}
+
+.like-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.like-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary-deep);
+}
+
+.like-pill.liked {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 500;
 }
 
 .replies {
@@ -319,8 +429,8 @@ onMounted(load)
 
 .reply {
   display: flex;
-  gap: 12px;
-  padding: 16px 0;
+  gap: 14px;
+  padding: 18px 0;
   border-bottom: 1px dashed var(--line);
 }
 
@@ -328,20 +438,67 @@ onMounted(load)
   border-bottom: none;
 }
 
+.reply-avatar {
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.reply-head {
+  gap: 8px;
+}
+
+.reply-to {
+  font-size: 12px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.floor-badge {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
 .reply-content {
-  margin: 6px 0 2px;
+  margin: 8px 0 4px;
   line-height: 1.9;
+  color: var(--ink-soft);
   white-space: pre-wrap;
 }
 
+.reply-ops {
+  gap: 4px;
+}
+
 .reply-form {
-  margin-top: 6px;
+  margin-top: 10px;
+}
+
+.form-head {
+  margin-bottom: 10px;
+}
+
+.form-head h3 {
+  font-size: 16px;
+}
+
+.replying-tip {
+  font-size: 12px;
+  color: var(--primary);
 }
 
 .right {
   display: flex;
   justify-content: flex-end;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .loading {
@@ -350,10 +507,10 @@ onMounted(load)
 
 @media (max-width: 720px) {
   .post {
-    padding: 20px;
+    padding: 22px 20px;
   }
   .title {
-    font-size: 22px;
+    font-size: 23px;
   }
 }
 </style>

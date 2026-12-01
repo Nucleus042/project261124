@@ -20,7 +20,11 @@ public class NoticeDTO {
     @Max(2)
     private Integer type = 1;
 
+    @Size(max = 255, message = "配图地址不能超过 255 个字符")
     private String image;
     private Integer sort = 0;
+
+    @Min(0)
+    @Max(1)
     private Integer status = 1;
 }

@@ -2,10 +2,13 @@
   <el-dialog
     :model-value="modelValue"
     title="举报内容"
-    width="420px"
+    width="440px"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <p class="muted small target">举报对象：{{ targetTitle || targetTypeText }}</p>
+    <div class="target-box">
+      <span class="target-label">举报对象</span>
+      <span class="target-title">{{ targetTitle || targetTypeText }}</span>
+    </div>
     <el-form label-position="top">
       <el-form-item label="违规类型">
         <el-select v-model="reasonType" style="width: 100%">
@@ -21,8 +24,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">提交举报</el-button>
+      <el-button round @click="emit('update:modelValue', false)">取消</el-button>
+      <el-button round type="primary" :loading="submitting" @click="submit">提交举报</el-button>
     </template>
   </el-dialog>
 </template>
@@ -66,7 +69,28 @@ async function submit() {
 </script>
 
 <style scoped>
-.target {
-  margin: 0 0 12px;
+.target-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.target-label {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.target-title {
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

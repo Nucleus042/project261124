@@ -12,6 +12,7 @@ import com.example.booktalk.modules.forum.service.ForumService;
 import com.example.booktalk.modules.forum.vo.PostVO;
 import com.example.booktalk.modules.review.service.ReviewService;
 import com.example.booktalk.modules.review.vo.ReviewVO;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,8 +45,9 @@ public class AdminContentController {
     @GetMapping("/reviews")
     public Result<PageResult<ReviewVO>> reviews(PageQuery query,
                                                 @RequestParam(required = false) Integer status,
-                                                @RequestParam(required = false) Long bookId) {
-        return Result.ok(reviewService.adminPage(query, status, bookId));
+                                                @RequestParam(required = false) Long bookId,
+                                                @RequestParam(required = false) Integer featured) {
+        return Result.ok(reviewService.adminPage(query, status, bookId, featured));
     }
 
     @PutMapping("/reviews/{id}/status")
@@ -77,7 +79,7 @@ public class AdminContentController {
     }
 
     @PutMapping("/posts/{id}")
-    public Result<Void> updatePost(@PathVariable Long id, @RequestBody PostUpdateDTO dto) {
+    public Result<Void> updatePost(@PathVariable Long id, @Valid @RequestBody PostUpdateDTO dto) {
         forumService.adminUpdate(id, dto);
         adminLogService.log("content", "调整帖子状态", "post", id, String.valueOf(dto));
         return Result.ok();

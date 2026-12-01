@@ -28,12 +28,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -49,7 +54,7 @@ public class BookService {
     private final BookListItemMapper bookListItemMapper;
     private final ContentGuard contentGuard;
 
-    private final ConcurrentHashMap<Integer, HotCacheEntry> hotCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, HotCacheEntry> hotCache = new ConcurrentHashMap<>();
 
     public BookService(BookMapper bookMapper, CategoryMapper categoryMapper,
                        BookMarkMapper bookMarkMapper, ReviewMapper reviewMapper,
@@ -88,11 +93,40 @@ public class BookService {
             String kw = query.getKeyword().trim();
             wrapper.and(w -> w.like(Book::getTitle, kw).or().like(Book::getAuthor, kw));
         }
+        if (StringUtils.isNotBlank(query.getAuthor())) {
+            wrapper.like(Book::getAuthor, query.getAuthor().trim());
+        }
         if (query.getCategoryId() != null) {
-            wrapper.eq(Book::getCategoryId, query.getCategoryId());
+            List<Long> categoryIds = resolveCategoryAndChildren(query.getCategoryId());
+            if (categoryIds.size() == 1) {
+                wrapper.eq(Book::getCategoryId, categoryIds.get(0));
+            } else {
+                wrapper.in(Book::getCategoryId, categoryIds);
+            }
         }
         if (query.getMinScore() != null) {
             wrapper.ge(Book::getAvgScore, BigDecimal.valueOf(query.getMinScore()));
+        }
+        if (query.getMaxScore() != null) {
+            wrapper.le(Book::getAvgScore, BigDecimal.valueOf(query.getMaxScore()));
+        }
+        if (query.getMinReviews() != null && query.getMinReviews() > 0) {
+            wrapper.ge(Book::getReviewCount, query.getMinReviews());
+        }
+        if (query.getMinMarks() != null && query.getMinMarks() > 0) {
+            wrapper.ge(Book::getMarkCount, query.getMinMarks());
+        }
+        if (Boolean.TRUE.equals(query.getHasSource())) {
+            wrapper.isNotNull(Book::getSourceUrl).ne(Book::getSourceUrl, "");
+        }
+        if (StringUtils.isNotBlank(query.getTimeRange())) {
+            LocalDateTime now = LocalDateTime.now();
+            switch (query.getTimeRange().trim()) {
+                case "7d" -> wrapper.ge(Book::getCreateTime, now.minusDays(7));
+                case "30d" -> wrapper.ge(Book::getCreateTime, now.minusDays(30));
+                case "90d" -> wrapper.ge(Book::getCreateTime, now.minusDays(90));
+                default -> { }
+            }
         }
         String sortBy = query.getSortBy() == null ? "new" : query.getSortBy();
         switch (sortBy) {
@@ -104,26 +138,64 @@ public class BookService {
         return wrapper;
     }
 
+    private List<Long> resolveCategoryAndChildren(Long categoryId) {
+        List<Category> all = categoryMapper.selectList(null);
+        if (all == null || all.isEmpty()) {
+            return List.of(categoryId);
+        }
+        Map<Long, List<Long>> childrenMap = new HashMap<>();
+        for (Category c : all) {
+            long pid = c.getParentId() == null ? 0L : c.getParentId();
+            childrenMap.computeIfAbsent(pid, k -> new ArrayList<>()).add(c.getId());
+        }
+        List<Long> result = new ArrayList<>();
+        Set<Long> visited = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>();
+        queue.add(categoryId);
+        while (!queue.isEmpty()) {
+            Long curr = queue.poll();
+            if (!visited.add(curr)) {
+                continue;
+            }
+            result.add(curr);
+            List<Long> children = childrenMap.get(curr);
+            if (children != null) {
+                queue.addAll(children);
+            }
+        }
+        return result;
+    }
+
     private PageResult<BookVO> toPageResult(Page<Book> page) {
         List<BookVO> records = toVOList(page.getRecords());
         return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     public List<BookVO> hot(int limit) {
+        return hot(limit, "score");
+    }
+
+    public List<BookVO> hot(int limit, String sortBy) {
         int safeLimit = Math.max(1, Math.min(limit, 20));
-        HotCacheEntry cached = hotCache.get(safeLimit);
+        String mode = StringUtils.isBlank(sortBy) ? "score" : sortBy.trim();
+        String cacheKey = mode + ":" + safeLimit;
+        HotCacheEntry cached = hotCache.get(cacheKey);
         long now = System.currentTimeMillis();
         List<Book> books;
         if (cached != null && now - cached.timestamp < HOT_CACHE_TTL_MS) {
             books = cached.books;
         } else {
-            books = bookMapper.selectList(new LambdaQueryWrapper<Book>()
+            LambdaQueryWrapper<Book> wrapper = new LambdaQueryWrapper<Book>()
                     .eq(Book::getStatus, 1)
-                    .gt(Book::getReviewCount, 0)
-                    .orderByDesc(Book::getAvgScore)
-                    .orderByDesc(Book::getMarkCount)
-                    .last("limit " + safeLimit));
-            hotCache.put(safeLimit, new HotCacheEntry(books, now));
+                    .gt(Book::getReviewCount, 0);
+            switch (mode) {
+                case "mark" -> wrapper.orderByDesc(Book::getMarkCount).orderByDesc(Book::getAvgScore);
+                case "review" -> wrapper.orderByDesc(Book::getReviewCount).orderByDesc(Book::getAvgScore);
+                default -> wrapper.orderByDesc(Book::getAvgScore).orderByDesc(Book::getMarkCount);
+            }
+            wrapper.last("limit " + safeLimit);
+            books = bookMapper.selectList(wrapper);
+            hotCache.put(cacheKey, new HotCacheEntry(books, now));
         }
         return toVOList(books);
     }
@@ -226,10 +298,16 @@ public class BookService {
             throw new BizException("书籍状态取值不合法");
         }
         apply(book, dto);
-        if (dto.getStatus() != null) {
-            book.setStatus(dto.getStatus());
-        }
-        bookMapper.updateById(book);
+        Integer nextStatus = dto.getStatus() != null ? dto.getStatus() : book.getStatus();
+        bookMapper.update(null, new LambdaUpdateWrapper<Book>()
+                .eq(Book::getId, id)
+                .set(Book::getTitle, book.getTitle())
+                .set(Book::getAuthor, book.getAuthor())
+                .set(Book::getIntro, book.getIntro())
+                .set(Book::getCover, book.getCover())
+                .set(Book::getCategoryId, book.getCategoryId())
+                .set(Book::getSourceUrl, book.getSourceUrl())
+                .set(Book::getStatus, nextStatus));
         evictHotCache();
     }
 

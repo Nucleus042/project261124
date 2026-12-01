@@ -5,6 +5,7 @@ import type {
   BookList,
   Category,
   Notice,
+  OperationLog,
   PageResult,
   Post,
   Recommend,
@@ -14,8 +15,10 @@ import type {
   UserInfo
 } from '@/types'
 
-// ------------------------------ 统计
+// ------------------------------ 统计与日志
 export const getStats = () => request.get<any, Stats>('/admin/stats')
+export const getOperationLogs = (params: Record<string, any>) =>
+  request.get<any, PageResult<OperationLog>>('/admin/logs', { params })
 
 // ------------------------------ 用户
 export const getUsers = (params: Record<string, any>) =>
@@ -35,9 +38,9 @@ export const setBookStatus = (id: number, status: number) =>
   request.put(`/admin/books/${id}/status`, null, { params: { status } })
 
 // ------------------------------ 分类
-export const createCategory = (data: { name: string; sort?: number }) =>
+export const createCategory = (data: { name: string; parentId?: number; sort?: number }) =>
   request.post<any, number>('/admin/categories', data)
-export const updateCategory = (id: number, data: { name: string; sort?: number }) =>
+export const updateCategory = (id: number, data: { name: string; parentId?: number; sort?: number }) =>
   request.put(`/admin/categories/${id}`, data)
 export const deleteCategory = (id: number) => request.delete(`/admin/categories/${id}`)
 
