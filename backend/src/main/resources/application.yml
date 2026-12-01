@@ -9,7 +9,7 @@ spring:
   profiles:
     active: dev
   config:
-    import: optional:classpath:application-local.yml
+    import: optional:file:./application-local.yml,optional:file:./backend/application-local.yml
   servlet:
     multipart:
       max-file-size: 5MB

@@ -7,6 +7,9 @@ backend/uploads/
 # local secrets & overrides
 .env
 .env.*
+application-local.yml
+application-*-local.yml
+backend/application-local.yml
 backend/src/main/resources/application-local.yml
 backend/src/main/resources/application-*-local.yml
 

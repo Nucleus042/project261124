@@ -69,7 +69,7 @@ mysql --host=127.0.0.1 --port=13306 --user=novel --password=你的密码 --defau
 仓库不包含真实数据库密码。请复制模板并填写本地私密配置（已在 `.gitignore` 中忽略）：
 
 ```powershell
-copy backend\src\main\resources\application-local.yml.example backend\src\main\resources\application-local.yml
+copy backend\src\main\resources\application-local.yml.example backend\application-local.yml
 # 或通过环境变量注入：$env:DB_PASSWORD="你的密码"
 ```
 
