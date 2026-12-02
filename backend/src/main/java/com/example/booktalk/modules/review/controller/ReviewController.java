@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -62,6 +63,13 @@ public class ReviewController {
         rateLimiter.check("review:" + SecurityUtils.userId(), 15, 60, "操作过于频繁，请稍后再发表书评");
         Long id = reviewService.save(dto);
         return Result.ok(Map.of("reviewId", id));
+    }
+
+    @PutMapping("/{id}")
+    @SaCheckLogin
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody ReviewDTO dto) {
+        reviewService.update(id, dto);
+        return Result.ok();
     }
 
     @DeleteMapping("/{id}")

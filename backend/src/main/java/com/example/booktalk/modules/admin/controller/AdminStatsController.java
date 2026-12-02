@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/admin")
 @SaCheckRole("admin")
@@ -27,14 +30,20 @@ public class AdminStatsController {
     }
 
     @GetMapping("/stats")
-    public Result<StatsVO> stats() {
-        return Result.ok(statsService.stats());
+    public Result<StatsVO> stats(@RequestParam(defaultValue = "7d") String range) {
+        return Result.ok(statsService.stats(range));
     }
 
     @GetMapping("/logs")
     public Result<PageResult<OperationLogVO>> logs(PageQuery query,
                                                    @RequestParam(required = false) String module,
-                                                   @RequestParam(required = false) Long adminId) {
-        return Result.ok(adminLogService.page(query, module, adminId));
+                                                   @RequestParam(required = false) Long adminId,
+                                                   @RequestParam(required = false) String adminAccount) {
+        return Result.ok(adminLogService.page(query, module, adminId, adminAccount));
+    }
+
+    @GetMapping("/logs/admins")
+    public Result<List<Map<String, Object>>> logAdmins() {
+        return Result.ok(adminLogService.listOperators());
     }
 }

@@ -17,6 +17,7 @@ public class PublicUserVO {
     private String levelName;
     private LocalDateTime createTime;
     private boolean admin;
+    private boolean superAdmin;
     private long followerCount;
     private long followingCount;
     private long reviewCount;

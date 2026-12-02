@@ -378,6 +378,7 @@ onMounted(load)
   padding: 24px 0;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
   line-height: 2.05;
   color: var(--ink-soft);
   font-size: 15.5px;
@@ -472,6 +473,8 @@ onMounted(load)
   line-height: 1.9;
   color: var(--ink-soft);
   white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .reply-ops {

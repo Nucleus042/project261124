@@ -20,6 +20,7 @@ public class StatsVO {
     private long pendingRecommends;
     private long pendingReports;
     private List<BookVO> hotBooks;
+    private String trendRange;
     private List<Map<String, Object>> weeklyTrend;
     private List<Map<String, Object>> categoryStats;
 }

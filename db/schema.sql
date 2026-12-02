@@ -24,7 +24,7 @@ CREATE TABLE `user` (
   `email` varchar(100) DEFAULT NULL COMMENT '邮箱',
   `avatar` varchar(255) DEFAULT NULL COMMENT '头像地址',
   `bio` varchar(500) DEFAULT NULL COMMENT '个人简介',
-  `role` varchar(50) NOT NULL DEFAULT 'user' COMMENT '角色，多个用逗号分隔：user,admin',
+  `role` varchar(50) NOT NULL DEFAULT 'user' COMMENT '角色：user/admin/super_admin',
   `status` tinyint NOT NULL DEFAULT 1 COMMENT '1 正常 0 禁用',
   `points` int NOT NULL DEFAULT 0 COMMENT '积分（FR-708 预留）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -122,6 +122,7 @@ public class ReviewService {
         Review review = reviewMapper.selectOne(new LambdaQueryWrapper<Review>()
                 .eq(Review::getUserId, userId)
                 .eq(Review::getBookId, bookId)
+                .orderByDesc(Review::getCreateTime)
                 .last("limit 1"));
         if (review == null) {
             return null;
@@ -165,20 +166,11 @@ public class ReviewService {
         }
         Object lock = saveLocks.computeIfAbsent(userId + ":" + dto.getBookId(), k -> new Object());
         synchronized (lock) {
-            Review exists = reviewMapper.selectOne(new LambdaQueryWrapper<Review>()
-                    .eq(Review::getUserId, userId).eq(Review::getBookId, dto.getBookId()).last("limit 1"));
-            if (exists != null) {
-                if (exists.getStatus() != null && exists.getStatus() == 0) {
-                    throw new BizException("该书评已被管理员隐藏，暂不可修改");
-                }
-                Review update = new Review();
-                update.setId(exists.getId());
-                update.setScore(dto.getScore());
-                update.setContent(content);
-                reviewMapper.updateById(update);
-                bookService.refreshStats(dto.getBookId());
-                return exists.getId();
-            }
+            Long existingCount = reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
+                    .eq(Review::getUserId, userId)
+                    .eq(Review::getBookId, dto.getBookId()));
+            boolean firstForBook = existingCount == null || existingCount == 0;
+
             Review review = new Review();
             review.setUserId(userId);
             review.setBookId(dto.getBookId());
@@ -190,10 +182,35 @@ public class ReviewService {
             review.setStatus(1);
             reviewMapper.insert(review);
             bookService.refreshStats(dto.getBookId());
-            pointService.award(userId, "review", 10, "review", review.getId(),
-                    "发表书评《" + book.getTitle() + "》", true, 0);
+            if (firstForBook) {
+                pointService.award(userId, "review", 10, "book", dto.getBookId(),
+                        "发表书评《" + book.getTitle() + "》", true, 0);
+            }
             return review.getId();
         }
+    }
+
+    @Transactional
+    public void update(Long id, ReviewDTO dto) {
+        Long userId = SecurityUtils.userId();
+        Review exists = require(id);
+        if (!Objects.equals(exists.getUserId(), userId)) {
+            throw new BizException(403, "无权编辑他人书评");
+        }
+        if (exists.getStatus() != null && exists.getStatus() == 0) {
+            throw new BizException("该书评已被管理员隐藏，暂不可修改");
+        }
+        String content = dto.getContent().trim();
+        if (content.length() < 5) {
+            throw new BizException("书评内容至少 5 个字符");
+        }
+        contentGuard.checkSensitive(content);
+        Review update = new Review();
+        update.setId(exists.getId());
+        update.setScore(dto.getScore());
+        update.setContent(content);
+        reviewMapper.updateById(update);
+        bookService.refreshStats(exists.getBookId());
     }
 
     @Transactional

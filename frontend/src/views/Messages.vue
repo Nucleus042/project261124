@@ -103,6 +103,9 @@
             <template v-if="activePeerId">
               <div class="chat-head flex-between">
                 <router-link :to="`/users/${activePeerId}`" class="flex">
+                  <el-avatar :size="30" :src="activePeerAvatar || undefined" class="n-avatar">
+                    {{ firstChar(activePeerName) }}
+                  </el-avatar>
                   <strong class="user-link">{{ activePeerName }}</strong>
                   <span v-if="activePeerLevel" class="level-pill">
                     Lv.{{ activePeerLevel }} {{ activePeerLevelName }}
@@ -118,10 +121,28 @@
                   class="msg-row"
                   :class="{ mine: msg.mine }"
                 >
+                  <router-link v-if="!msg.mine" :to="`/users/${activePeerId}`" class="msg-avatar-link">
+                    <el-avatar
+                      :size="34"
+                      :src="msg.senderAvatar || activePeerAvatar || undefined"
+                      class="msg-avatar"
+                    >
+                      {{ firstChar(msg.senderNickname || activePeerName) }}
+                    </el-avatar>
+                  </router-link>
                   <div class="bubble">
                     <div class="bubble-text">{{ msg.content }}</div>
                     <div class="bubble-time">{{ formatDate(msg.createTime) }}</div>
                   </div>
+                  <router-link v-if="msg.mine" to="/profile" class="msg-avatar-link">
+                    <el-avatar
+                      :size="34"
+                      :src="store.userInfo?.avatar || msg.senderAvatar || undefined"
+                      class="msg-avatar mine-avatar"
+                    >
+                      {{ firstChar(store.displayName || msg.senderNickname) }}
+                    </el-avatar>
+                  </router-link>
                 </div>
                 <el-empty v-if="!messages.length && !msgLoading" :image-size="56" description="发送第一条私信打个招呼吧" />
               </div>
@@ -184,7 +205,7 @@ const noticeLoading = ref(false)
 const conversations = ref<Conversation[]>([])
 const convLoading = ref(false)
 const activePeerId = ref<number | null>(null)
-const peerFallback = ref<{ nickname: string; level?: number; levelName?: string } | null>(null)
+const peerFallback = ref<{ nickname: string; avatar?: string; level?: number; levelName?: string } | null>(null)
 const messages = ref<PrivateMessage[]>([])
 const msgLoading = ref(false)
 const draft = ref('')
@@ -193,6 +214,7 @@ const chatBodyRef = ref<HTMLElement | null>(null)
 
 const activeConv = computed(() => conversations.value.find((c) => c.peerId === activePeerId.value) || null)
 const activePeerName = computed(() => activeConv.value?.peerNickname || peerFallback.value?.nickname || '书友')
+const activePeerAvatar = computed(() => activeConv.value?.peerAvatar || peerFallback.value?.avatar || '')
 const activePeerLevel = computed(() => activeConv.value?.peerLevel || peerFallback.value?.level)
 const activePeerLevelName = computed(() => activeConv.value?.peerLevelName || peerFallback.value?.levelName)
 
@@ -280,6 +302,7 @@ async function startWithUser(peerId: number) {
       const profile = await getPublicUser(peerId)
       peerFallback.value = {
         nickname: profile.nickname,
+        avatar: profile.avatar,
         level: profile.level,
         levelName: profile.levelName
       }
@@ -501,11 +524,31 @@ onMounted(async () => {
 
 .msg-row {
   display: flex;
+  align-items: flex-end;
   justify-content: flex-start;
+  gap: 10px;
 }
 
 .msg-row.mine {
   justify-content: flex-end;
+}
+
+.msg-avatar-link {
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.msg-avatar {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+}
+
+.msg-avatar.mine-avatar {
+  background: var(--primary);
+  color: #fff;
 }
 
 .bubble {
@@ -525,6 +568,7 @@ onMounted(async () => {
 .bubble-text {
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 1.6;
 }

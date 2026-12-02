@@ -404,6 +404,8 @@ onMounted(() => {
 .content {
   font-size: 13px;
   color: #4a4538;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .book-ref {

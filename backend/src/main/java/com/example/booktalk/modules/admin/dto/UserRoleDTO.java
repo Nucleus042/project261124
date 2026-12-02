@@ -8,6 +8,6 @@ import lombok.Data;
 public class UserRoleDTO {
 
     @NotBlank(message = "角色不能为空")
-    @Pattern(regexp = "^(user|admin|user,admin|admin,user)$", message = "角色取值不合法")
+    @Pattern(regexp = "^(user|admin)$", message = "角色取值不合法")
     private String role;
 }

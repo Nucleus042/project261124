@@ -80,7 +80,8 @@ public class FollowService {
         vo.setLevel(levelInfo.getLevel());
         vo.setLevelName(levelInfo.getLevelName());
         vo.setCreateTime(user.getCreateTime());
-        vo.setAdmin(user.getRole() != null && user.getRole().contains("admin"));
+        vo.setAdmin(SecurityUtils.hasAdminRole(user.getRole()));
+        vo.setSuperAdmin(SecurityUtils.isSuperAdminRole(user.getRole()));
         vo.setFollowerCount(count(followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()
                 .eq(UserFollow::getFolloweeId, targetUserId))));
         vo.setFollowingCount(count(followMapper.selectCount(new LambdaQueryWrapper<UserFollow>()

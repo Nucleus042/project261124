@@ -17,6 +17,9 @@ export const getMyBookReview = (bookId: number | string) =>
 export const saveReview = (data: { bookId: number; score: number; content: string }) =>
   request.post<any, { reviewId: number }>('/reviews', data)
 
+export const updateReview = (id: number, data: { bookId: number; score: number; content: string }) =>
+  request.put(`/reviews/${id}`, data)
+
 export const deleteReview = (id: number) => request.delete(`/reviews/${id}`)
 
 export const likeReview = (id: number) =>

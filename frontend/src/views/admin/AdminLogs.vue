@@ -11,6 +11,28 @@
         <el-option label="板块配置 (board)" value="board" />
         <el-option label="公告轮播 (notice)" value="notice" />
       </el-select>
+      <el-select
+        v-model="adminIdFilter"
+        placeholder="全部操作账号"
+        clearable
+        filterable
+        class="sel-account"
+        @change="reload"
+      >
+        <el-option
+          v-for="op in operators"
+          :key="op.id"
+          :label="`${op.nickname} (@${op.username})`"
+          :value="op.id"
+        />
+      </el-select>
+      <el-input
+        v-model="accountFilter"
+        placeholder="按账号 / 昵称过滤"
+        clearable
+        class="kw-sm"
+        @keyup.enter="reload"
+      />
       <el-input
         v-model="keyword"
         placeholder="搜索动作或详情…"
@@ -26,10 +48,12 @@
         <el-table-column label="时间" width="165">
           <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作人" width="140">
+        <el-table-column label="操作人" width="160">
           <template #default="{ row }">
             <div>{{ row.adminNickname }}</div>
-            <div class="muted tiny">@{{ row.adminUsername }}</div>
+            <button type="button" class="account-chip" @click="filterByOperator(row.adminId)">
+              @{{ row.adminUsername }}
+            </button>
           </template>
         </el-table-column>
         <el-table-column label="模块" width="110">
@@ -65,12 +89,15 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getOperationLogs } from '@/api/admin'
+import { getLogAdmins, getOperationLogs } from '@/api/admin'
 import { formatDate } from '@/utils/format'
-import type { OperationLog } from '@/types'
+import type { AdminOperator, OperationLog } from '@/types'
 
 const logs = ref<OperationLog[]>([])
+const operators = ref<AdminOperator[]>([])
 const moduleFilter = ref<string | undefined>(undefined)
+const adminIdFilter = ref<number | undefined>(undefined)
+const accountFilter = ref('')
 const keyword = ref('')
 const current = ref(1)
 const size = 15
@@ -93,6 +120,8 @@ async function load() {
   try {
     const data = await getOperationLogs({
       module: moduleFilter.value || undefined,
+      adminId: adminIdFilter.value || undefined,
+      adminAccount: accountFilter.value || undefined,
       keyword: keyword.value || undefined,
       current: current.value,
       size
@@ -102,6 +131,11 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function filterByOperator(adminId: number) {
+  adminIdFilter.value = adminId
+  reload()
 }
 
 function reload() {
@@ -114,7 +148,14 @@ function changePage(page: number) {
   load()
 }
 
-onMounted(load)
+onMounted(async () => {
+  getLogAdmins()
+    .then((data) => {
+      operators.value = data
+    })
+    .catch(() => {})
+  await load()
+})
 </script>
 
 <style scoped>
@@ -127,11 +168,32 @@ onMounted(load)
 }
 
 .sel {
-  width: 180px;
+  width: 170px;
+}
+
+.sel-account {
+  width: 210px;
+}
+
+.kw-sm {
+  width: 170px;
 }
 
 .kw {
-  width: 240px;
+  width: 220px;
+}
+
+.account-chip {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.account-chip:hover {
+  text-decoration: underline;
 }
 
 .pager {

@@ -32,10 +32,12 @@
         <el-table-column prop="email" label="邮箱" min-width="180">
           <template #default="{ row }">{{ row.email || '—' }}</template>
         </el-table-column>
-        <el-table-column label="角色" width="150">
+        <el-table-column label="角色" width="160">
           <template #default="{ row }">
+            <el-tag v-if="row.superAdmin" type="warning" size="small" effect="dark">超级管理员</el-tag>
             <el-select
-              :model-value="row.role"
+              v-else-if="store.isSuperAdmin"
+              :model-value="row.admin ? 'admin' : 'user'"
               size="small"
               :disabled="row.id === store.userInfo?.id"
               @change="(value: string) => changeRole(row, value)"
@@ -43,20 +45,23 @@
               <el-option label="书友" value="user" />
               <el-option label="管理员" value="admin" />
             </el-select>
+            <el-tag v-else :type="row.admin ? 'success' : 'info'" size="small" effect="plain">
+              {{ row.admin ? '管理员' : '书友' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="points" label="积分" width="80" />
         <el-table-column label="注册时间" width="165">
           <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="110">
           <template #default="{ row }">
             <el-switch
               :model-value="row.status === 1"
               inline-prompt
               active-text="正常"
               inactive-text="禁用"
-              :disabled="row.id === store.userInfo?.id"
+              :disabled="!canToggleStatus(row)"
               @change="(value: boolean) => toggleStatus(row, value)"
             />
           </template>
@@ -114,11 +119,22 @@ function changePage(page: number) {
   load()
 }
 
+function canToggleStatus(row: UserInfo) {
+  if (row.id === store.userInfo?.id) return false
+  if (row.superAdmin) return false
+  if (row.admin && !store.isSuperAdmin) return false
+  return true
+}
+
 async function toggleStatus(row: UserInfo, value: boolean) {
   const action = value ? '启用' : '禁用'
-  await ElMessageBox.confirm(`确定${action}用户「${row.nickname}」吗？`, `${action}账号`, {
-    type: 'warning'
-  })
+  try {
+    await ElMessageBox.confirm(`确定${action}用户「${row.nickname}」吗？`, `${action}账号`, {
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
   await setUserStatus(row.id, value ? 1 : 0)
   row.status = value ? 1 : 0
   ElMessage.success(`已${action}`)
@@ -126,9 +142,13 @@ async function toggleStatus(row: UserInfo, value: boolean) {
 
 async function changeRole(row: UserInfo, role: string) {
   const label = role === 'admin' ? '管理员' : '书友'
-  await ElMessageBox.confirm(`确定将「${row.nickname}」的角色调整为${label}吗？`, '调整角色', {
-    type: 'warning'
-  })
+  try {
+    await ElMessageBox.confirm(`确定将「${row.nickname}」的角色调整为${label}吗？`, '调整角色', {
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
   await setUserRole(row.id, role)
   row.role = role
   row.admin = role.includes('admin')

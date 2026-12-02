@@ -20,7 +20,31 @@ public final class SecurityUtils {
     }
 
     public static boolean isAdmin() {
-        return StpUtil.isLogin() && StpUtil.hasRole("admin");
+        return StpUtil.isLogin() && (StpUtil.hasRole("admin") || StpUtil.hasRole("super_admin"));
+    }
+
+    public static boolean isSuperAdmin() {
+        return StpUtil.isLogin() && StpUtil.hasRole("super_admin");
+    }
+
+    public static boolean hasAdminRole(String role) {
+        return containsRole(role, "admin") || containsRole(role, "super_admin");
+    }
+
+    public static boolean isSuperAdminRole(String role) {
+        return containsRole(role, "super_admin");
+    }
+
+    private static boolean containsRole(String role, String target) {
+        if (role == null || role.isBlank()) {
+            return false;
+        }
+        for (String item : role.split(",")) {
+            if (target.equals(item.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

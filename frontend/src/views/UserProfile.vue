@@ -10,7 +10,8 @@
           <div class="grow">
             <div class="flex wrap">
               <h1 class="name">{{ user.nickname }}</h1>
-              <el-tag v-if="user.admin" size="small" type="success" effect="plain">管理员</el-tag>
+              <el-tag v-if="user.superAdmin" size="small" type="warning" effect="dark">超级管理员</el-tag>
+              <el-tag v-else-if="user.admin" size="small" type="success" effect="plain">管理员</el-tag>
               <el-tag v-else size="small" effect="plain">书友</el-tag>
               <span class="level-pill">Lv.{{ user.level }} {{ user.levelName }}</span>
               <span class="points-pill">积分 {{ user.points }}</span>
@@ -67,7 +68,13 @@
     <el-tabs v-model="tab" class="tabs" @tab-change="onTabChange">
       <el-tab-pane label="TA 的书评" name="reviews">
         <div v-loading="reviewLoading" class="card pad">
-          <ReviewItem v-for="review in reviews" :key="review.id" :review="review" show-book />
+          <ReviewItem
+            v-for="review in reviews"
+            :key="review.id"
+            :review="review"
+            show-book
+            :disable-reply="!isSelf"
+          />
           <el-empty v-if="!reviews.length && !reviewLoading" description="暂无公开书评" />
           <div v-if="reviewTotal > pageSize" class="pager">
             <el-pagination

@@ -188,6 +188,8 @@ onMounted(load)
   color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.8;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .list-box {

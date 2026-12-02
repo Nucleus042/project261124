@@ -33,6 +33,12 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -69,18 +75,13 @@ class ReviewServiceTest {
     }
 
     @Test
-    void saveRejectsUpdatingHiddenReview() {
-        Book book = new Book();
-        book.setId(1L);
-        book.setStatus(1);
-        when(bookService.requireBook(1L)).thenReturn(book);
-
+    void updateRejectsHiddenReview() {
         Review hidden = new Review();
         hidden.setId(20L);
         hidden.setUserId(2L);
         hidden.setBookId(1L);
         hidden.setStatus(0);
-        when(reviewMapper.selectOne(any())).thenReturn(hidden);
+        when(reviewMapper.selectById(20L)).thenReturn(hidden);
 
         ReviewDTO dto = new ReviewDTO();
         dto.setBookId(1L);
@@ -89,10 +90,35 @@ class ReviewServiceTest {
 
         try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::userId).thenReturn(2L);
-            assertThatThrownBy(() -> reviewService.save(dto))
+            assertThatThrownBy(() -> reviewService.update(20L, dto))
                     .isInstanceOf(BizException.class)
                     .hasMessageContaining("隐藏");
         }
+    }
+
+    @Test
+    void saveAllowsMultipleReviewsAndOnlyAwardsPointsOnFirst() {
+        Book book = new Book();
+        book.setId(1L);
+        book.setTitle("三体");
+        book.setStatus(1);
+        when(bookService.requireBook(1L)).thenReturn(book);
+        when(reviewMapper.selectCount(any())).thenReturn(0L, 1L);
+
+        ReviewDTO dto = new ReviewDTO();
+        dto.setBookId(1L);
+        dto.setScore(5);
+        dto.setContent("这是一条非常认真的书评内容");
+
+        try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::userId).thenReturn(2L);
+            reviewService.save(dto);
+            reviewService.save(dto);
+        }
+
+        verify(reviewMapper, Mockito.times(2)).insert(any(Review.class));
+        verify(pointService, Mockito.times(1))
+                .award(eq(2L), eq("review"), eq(10), eq("book"), eq(1L), anyString(), eq(true), eq(0));
     }
 
     @Test

@@ -10,7 +10,8 @@
           <div class="grow">
             <div class="flex wrap">
               <h1 class="name">{{ store.displayName }}</h1>
-              <el-tag v-if="store.userInfo.admin" size="small" type="success" effect="plain">管理员</el-tag>
+              <el-tag v-if="store.isSuperAdmin" size="small" type="warning" effect="dark">超级管理员</el-tag>
+              <el-tag v-else-if="store.userInfo.admin" size="small" type="success" effect="plain">管理员</el-tag>
               <el-tag v-else size="small" effect="plain">书友</el-tag>
               <span class="level-pill">
                 Lv.{{ store.userInfo.level || 1 }} {{ store.userInfo.levelName || '初入书斋' }}
@@ -239,7 +240,9 @@
                   <div class="small">{{ log.remark || log.action }}</div>
                   <div class="muted tiny">{{ formatDate(log.createTime) }} · 余额 {{ log.balance }}</div>
                 </div>
-                <strong class="delta">+{{ log.delta }}</strong>
+                <strong :class="log.delta >= 0 ? 'delta' : 'delta-neg'">
+                  {{ log.delta >= 0 ? `+${log.delta}` : log.delta }}
+                </strong>
               </div>
               <el-empty v-if="!pointLogs.length && !pointLoading" description="暂无积分变动记录" />
               <div v-if="pointTotal > pageSize" class="pager">
@@ -271,6 +274,9 @@
               <div v-for="lv in levelTiers" :key="lv.level" class="rule-row">
                 <span class="level-pill">Lv.{{ lv.level }} {{ lv.levelName }}</span>
                 <span class="muted tiny">{{ lv.minPoints }} 积分起</span>
+              </div>
+              <div v-if="maxUserPoints" class="muted tiny" style="margin-top: 10px">
+                说明：普通书友积分上限为 {{ maxUserPoints }} 分，管理员不受上限限制。
               </div>
             </div>
           </aside>
@@ -378,6 +384,7 @@ const pointPage = ref(1)
 const pointLoading = ref(false)
 const levelTiers = ref<LevelRule[]>([])
 const pointActions = ref<PointRule[]>([])
+const maxUserPoints = ref<number | null>(null)
 
 const levelPercent = computed(() => {
   const info = store.userInfo
@@ -390,7 +397,21 @@ const passwordVisible = ref(false)
 const saving = ref(false)
 const profileFormRef = ref<FormInstance>()
 const profileForm = reactive({ nickname: '', email: '', bio: '', avatar: '' })
+const initialProfile = ref({ nickname: '', email: '', bio: '', avatar: '' })
 const profileRules: FormRules = {
+  nickname: [
+    {
+      required: true,
+      validator: (_rule, value, callback) => {
+        if (!value || !String(value).trim()) {
+          callback(new Error('昵称不能为空'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
   email: [{ type: 'email', message: '请输入合法的邮箱地址', trigger: 'blur' }]
 }
 const passwordFormRef = ref<FormInstance>()
@@ -535,6 +556,7 @@ async function loadRules() {
   const data = await getPointRules()
   levelTiers.value = data.levels
   pointActions.value = data.actions
+  maxUserPoints.value = (data as any).maxPoints ?? 3000
 }
 
 function onTabChange(name: string | number) {
@@ -545,10 +567,20 @@ function onTabChange(name: string | number) {
 }
 
 function openProfile() {
-  profileForm.nickname = store.userInfo?.nickname || ''
-  profileForm.email = store.userInfo?.email || ''
-  profileForm.bio = store.userInfo?.bio || ''
-  profileForm.avatar = store.userInfo?.avatar || ''
+  const nickname = store.userInfo?.nickname || ''
+  const email = store.userInfo?.email || ''
+  const bio = store.userInfo?.bio || ''
+  const avatar = store.userInfo?.avatar || ''
+  profileForm.nickname = nickname
+  profileForm.email = email
+  profileForm.bio = bio
+  profileForm.avatar = avatar
+  initialProfile.value = {
+    nickname: nickname.trim(),
+    email: email.trim(),
+    bio: bio.trim(),
+    avatar: avatar.trim()
+  }
   profileVisible.value = true
 }
 
@@ -563,13 +595,30 @@ async function saveProfile() {
     const valid = await profileFormRef.value.validate().catch(() => false)
     if (!valid) return
   }
+  const nickname = profileForm.nickname.trim()
+  const email = profileForm.email.trim()
+  const bio = profileForm.bio.trim()
+  const avatar = profileForm.avatar.trim()
+  if (!nickname) {
+    ElMessage.warning('昵称不能为空')
+    return
+  }
+  if (
+    nickname === initialProfile.value.nickname &&
+    email === initialProfile.value.email &&
+    bio === initialProfile.value.bio &&
+    avatar === initialProfile.value.avatar
+  ) {
+    ElMessage.info('资料未发生变化')
+    return
+  }
   saving.value = true
   try {
     await updateProfile({
-      nickname: profileForm.nickname,
-      email: profileForm.email,
-      bio: profileForm.bio,
-      avatar: profileForm.avatar
+      nickname,
+      email,
+      bio,
+      avatar
     })
     await store.fetchMe()
     ElMessage.success('资料已更新')
@@ -790,6 +839,11 @@ onMounted(async () => {
 
 .delta {
   color: var(--primary);
+  font-weight: 600;
+}
+
+.delta-neg {
+  color: var(--danger);
   font-weight: 600;
 }
 

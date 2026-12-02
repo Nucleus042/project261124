@@ -21,4 +21,5 @@ public class UserVO {
     private Integer nextLevelPoints;
     private LocalDateTime createTime;
     private boolean admin;
+    private boolean superAdmin;
 }

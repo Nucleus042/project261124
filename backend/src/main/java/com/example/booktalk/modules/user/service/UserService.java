@@ -90,9 +90,27 @@ public class UserService {
 
     public void updateProfile(ProfileDTO dto) {
         User user = require(SecurityUtils.userId());
-        contentGuard.checkSensitive(dto.getNickname(), dto.getBio());
+        String nickname = dto.getNickname() == null ? "" : dto.getNickname().trim();
+        if (nickname.isEmpty()) {
+            throw new BizException("昵称不能为空");
+        }
+        String bio = StringUtils.isBlank(dto.getBio()) ? null : dto.getBio().trim();
+        contentGuard.checkSensitive(nickname, bio);
         String safeAvatar = contentGuard.validateImageUrl(dto.getAvatar(), "头像地址");
+        safeAvatar = StringUtils.isBlank(safeAvatar) ? null : safeAvatar;
         String email = StringUtils.isBlank(dto.getEmail()) ? null : dto.getEmail().trim();
+
+        String currentNickname = StringUtils.isBlank(user.getNickname()) ? user.getUsername() : user.getNickname().trim();
+        String currentEmail = StringUtils.isBlank(user.getEmail()) ? null : user.getEmail().trim();
+        String currentAvatar = StringUtils.isBlank(user.getAvatar()) ? null : user.getAvatar().trim();
+        String currentBio = StringUtils.isBlank(user.getBio()) ? null : user.getBio().trim();
+
+        if (Objects.equals(nickname, currentNickname)
+                && Objects.equals(email, currentEmail)
+                && Objects.equals(safeAvatar, currentAvatar)
+                && Objects.equals(bio, currentBio)) {
+            throw new BizException("资料未发生变化");
+        }
 
         if (email != null && !Objects.equals(email, user.getEmail())) {
             Long exists = userMapper.selectCount(new LambdaQueryWrapper<User>()
@@ -103,10 +121,10 @@ public class UserService {
         }
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, user.getId())
-                .set(User::getNickname, StringUtils.isBlank(dto.getNickname()) ? null : dto.getNickname().trim())
+                .set(User::getNickname, nickname)
                 .set(User::getEmail, email)
                 .set(User::getAvatar, safeAvatar)
-                .set(User::getBio, dto.getBio()));
+                .set(User::getBio, bio));
     }
 
     public void changePassword(ChangePasswordDTO dto) {
@@ -163,7 +181,8 @@ public class UserService {
         vo.setLevelName(levelInfo.getLevelName());
         vo.setNextLevelPoints(levelInfo.getNextLevelPoints());
         vo.setCreateTime(user.getCreateTime());
-        vo.setAdmin(user.getRole() != null && user.getRole().contains("admin"));
+        vo.setAdmin(SecurityUtils.hasAdminRole(user.getRole()));
+        vo.setSuperAdmin(SecurityUtils.isSuperAdminRole(user.getRole()));
         return vo;
     }
 
@@ -189,6 +208,12 @@ public class UserService {
             throw new BizException("不能禁用当前登录账号");
         }
         User user = require(id);
+        if (SecurityUtils.isSuperAdminRole(user.getRole())) {
+            throw new BizException(403, "不能禁用或修改超级管理员状态");
+        }
+        if (SecurityUtils.hasAdminRole(user.getRole()) && !SecurityUtils.isSuperAdmin()) {
+            throw new BizException(403, "普通管理员无权操作其他管理员账号");
+        }
         User update = new User();
         update.setId(user.getId());
         update.setStatus(status);
@@ -200,14 +225,39 @@ public class UserService {
 
     @Transactional
     public void updateRole(Long id, String role) {
-        if (Objects.equals(id, SecurityUtils.userId()) && !role.contains("admin")) {
-            throw new BizException("不能取消自己的管理员角色");
+        if (!SecurityUtils.isSuperAdmin()) {
+            throw new BizException(403, "仅超级管理员可调整用户角色");
+        }
+        if (Objects.equals(id, SecurityUtils.userId())) {
+            throw new BizException("不能修改自己的角色");
+        }
+        if (SecurityUtils.isSuperAdminRole(role)) {
+            throw new BizException(403, "不支持直接分配超级管理员角色");
         }
         User user = require(id);
+        if (SecurityUtils.isSuperAdminRole(user.getRole())) {
+            throw new BizException(403, "不能修改超级管理员角色");
+        }
         User update = new User();
         update.setId(user.getId());
         update.setRole(role);
         userMapper.updateById(update);
+    }
+
+    public List<Long> findIdsByAccount(String account) {
+        if (StringUtils.isBlank(account)) {
+            return List.of();
+        }
+        String kw = account.trim();
+        return userMapper.selectList(new LambdaQueryWrapper<User>()
+                        .and(w -> w.like(User::getUsername, kw).or().like(User::getNickname, kw)))
+                .stream().map(User::getId).collect(Collectors.toList());
+    }
+
+    public List<User> listAdminUsers() {
+        return userMapper.selectList(new LambdaQueryWrapper<User>()
+                .and(w -> w.like(User::getRole, "admin"))
+                .orderByAsc(User::getId));
     }
 
     public long countAll() {

@@ -1,7 +1,7 @@
 -- ============================================================
 -- 小说分享交流平台 · 种子数据（演示用）
 -- 执行顺序：先 schema.sql，再本文件
--- 账号：admin / admin123（管理员）；alice、bob、carol / 123456（书友）
+-- 账号：admin / admin123（超级管理员）；alice、bob、carol / 123456（书友）
 -- 说明：密码为 BCrypt 哈希；封面留空，前端以书名占位图渲染
 -- ============================================================
 
@@ -12,7 +12,7 @@ SET NAMES utf8mb4;
 -- 用户
 -- ------------------------------------------------------------
 INSERT INTO `user` (`id`,`username`,`password`,`nickname`,`email`,`avatar`,`bio`,`role`,`status`,`points`,`create_time`) VALUES
-(1,'admin','$2a$10$c8dEDIqFjiXuKUt7fpYvdeMrDwjQdeMVMG34650bfuXHR0ZIu.gIu','平台管理员','admin@novel.local',NULL,'负责书籍审核、内容治理与板块维护。','admin',1,9999,'2026-09-01 09:00:00'),
+(1,'admin','$2a$10$c8dEDIqFjiXuKUt7fpYvdeMrDwjQdeMVMG34650bfuXHR0ZIu.gIu','平台管理员','admin@novel.local',NULL,'负责书籍审核、内容治理与板块维护。','super_admin',1,9999,'2026-09-01 09:00:00'),
 (2,'alice','$2a$10$o6MtKUey1Jn2kPk3j0FehOLYGUtrX58WdkW6oh.SKrLtIgnUyCtH.','爱丽丝的书房','alice@novel.local',NULL,'科幻与推理重度读者，正在补齐阿西莫夫全集。','user',1,320,'2026-09-12 10:20:00'),
 (3,'bob','$2a$10$o6MtKUey1Jn2kPk3j0FehOLYGUtrX58WdkW6oh.SKrLtIgnUyCtH.','老鲍读书','bob@novel.local',NULL,'偏爱现实主义长篇小说，偶尔写点长评。','user',1,260,'2026-09-20 14:05:00'),
 (4,'carol','$2a$10$o6MtKUey1Jn2kPk3j0FehOLYGUtrX58WdkW6oh.SKrLtIgnUyCtH.','卡萝','carol@novel.local',NULL,'武侠和古言爱好者，书单收集控。','user',1,180,'2026-10-02 20:30:00');

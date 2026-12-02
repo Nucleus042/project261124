@@ -1,5 +1,6 @@
 import request from './request'
 import type {
+  AdminOperator,
   Board,
   Book,
   BookList,
@@ -16,9 +17,12 @@ import type {
 } from '@/types'
 
 // ------------------------------ 统计与日志
-export const getStats = () => request.get<any, Stats>('/admin/stats')
+export const getStats = (range = '7d') =>
+  request.get<any, Stats>('/admin/stats', { params: { range } })
 export const getOperationLogs = (params: Record<string, any>) =>
   request.get<any, PageResult<OperationLog>>('/admin/logs', { params })
+export const getLogAdmins = () =>
+  request.get<any, AdminOperator[]>('/admin/logs/admins')
 
 // ------------------------------ 用户
 export const getUsers = (params: Record<string, any>) =>
@@ -85,7 +89,7 @@ export const getAdminReports = (params: Record<string, any>) =>
   request.get<any, PageResult<ReportItem>>('/admin/reports', { params })
 export const handleReport = (
   id: number,
-  data: { status: number; handleResult?: string; deleteContent?: boolean }
+  data: { status: number; handleResult?: string; deleteContent?: boolean; deductPoints?: number }
 ) => request.post(`/admin/reports/${id}/handle`, data)
 
 // ------------------------------ 公告

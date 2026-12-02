@@ -23,6 +23,8 @@ import java.util.Map;
 @Service
 public class PointService {
 
+    public static final int NON_ADMIN_MAX_POINTS = 3000;
+
     private final UserMapper userMapper;
     private final PointLogMapper pointLogMapper;
 
@@ -65,18 +67,34 @@ public class PointService {
             }
         }
 
-        userMapper.update(null, new LambdaUpdateWrapper<User>()
-                .eq(User::getId, userId)
-                .setSql("points = COALESCE(points, 0) + " + delta));
+        boolean isAdmin = SecurityUtils.hasAdminRole(user.getRole());
+        int currentPoints = user.getPoints() == null ? 0 : Math.max(0, user.getPoints());
+        int actualDelta = delta;
+        if (!isAdmin) {
+            if (currentPoints >= NON_ADMIN_MAX_POINTS) {
+                return false;
+            }
+            actualDelta = Math.min(delta, NON_ADMIN_MAX_POINTS - currentPoints);
+        }
+
+        if (!isAdmin) {
+            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, userId)
+                    .setSql("points = LEAST(COALESCE(points, 0) + " + actualDelta + ", " + NON_ADMIN_MAX_POINTS + ")"));
+        } else {
+            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, userId)
+                    .setSql("points = COALESCE(points, 0) + " + actualDelta));
+        }
         User latest = userMapper.selectById(userId);
         int balance = latest != null && latest.getPoints() != null
                 ? latest.getPoints()
-                : (user.getPoints() == null ? 0 : user.getPoints()) + delta;
+                : currentPoints + actualDelta;
 
         PointLog log = new PointLog();
         log.setUserId(userId);
         log.setAction(action);
-        log.setDelta(delta);
+        log.setDelta(actualDelta);
         log.setBalance(balance);
         log.setRefType(refType);
         log.setRefId(refId);
@@ -86,6 +104,46 @@ public class PointService {
         log.setRemark(remark);
         pointLogMapper.insert(log);
         return true;
+    }
+
+    /**
+     * 扣除用户积分并记录流水（保底 0 分），返回实际扣除分值
+     */
+    @Transactional
+    public int deduct(Long userId, String action, int points, String refType, Long refId, String remark) {
+        if (userId == null || points <= 0) {
+            return 0;
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            return 0;
+        }
+        int currentPoints = user.getPoints() == null ? 0 : Math.max(0, user.getPoints());
+        int actualDeduct = Math.min(points, currentPoints);
+        if (actualDeduct <= 0) {
+            return 0;
+        }
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = GREATEST(COALESCE(points, 0) - " + actualDeduct + ", 0)"));
+        User latest = userMapper.selectById(userId);
+        int balance = latest != null && latest.getPoints() != null
+                ? Math.max(0, latest.getPoints())
+                : currentPoints - actualDeduct;
+
+        PointLog log = new PointLog();
+        log.setUserId(userId);
+        log.setAction(action);
+        log.setDelta(-actualDeduct);
+        log.setBalance(balance);
+        log.setRefType(refType);
+        log.setRefId(refId);
+        if (remark != null && remark.length() > 255) {
+            remark = remark.substring(0, 252) + "...";
+        }
+        log.setRemark(remark);
+        pointLogMapper.insert(log);
+        return actualDeduct;
     }
 
     public PageResult<PointLog> myLogs(PageQuery query) {
@@ -102,6 +160,7 @@ public class PointService {
     public Map<String, Object> rules() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("levels", LevelInfo.TIERS);
+        data.put("maxPoints", NON_ADMIN_MAX_POINTS);
         data.put("actions", List.of(
                 Map.of("action", "review", "name", "发表新书评", "points", 10, "limit", "每本书首次发表"),
                 Map.of("action", "review_featured", "name", "书评获评精选", "points", 20, "limit", "每篇书评 1 次"),

@@ -62,16 +62,22 @@
 
     <el-container>
       <el-header class="admin-header">
-        <div class="flex">
+        <div class="flex header-left">
           <h2 class="admin-title">{{ route.meta.title || '管理后台' }}</h2>
-          <el-tag size="small" type="success" effect="plain">管理员控制台</el-tag>
+          <el-tag size="small" :type="store.isSuperAdmin ? 'warning' : 'success'" effect="plain">
+            {{ store.isSuperAdmin ? '超级管理员控制台' : '管理员控制台' }}
+          </el-tag>
         </div>
         <div class="flex admin-user-bar">
+          <el-button type="primary" size="small" round class="header-home-btn" @click="router.push('/')">
+            <el-icon><HomeFilled /></el-icon>
+            <span>返回首页</span>
+          </el-button>
           <div class="admin-chip">
             <el-avatar :size="26" :src="store.userInfo?.avatar || undefined" class="admin-avatar">
               {{ firstChar(store.displayName) }}
             </el-avatar>
-            <span class="small">{{ store.displayName }}</span>
+            <span class="small chip-name">{{ store.displayName }}</span>
           </div>
           <el-button size="small" round plain @click="handleLogout">退出登录</el-button>
         </div>
@@ -221,31 +227,41 @@ async function handleLogout() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #d7e0db;
+  border: 1px solid rgba(226, 200, 149, 0.45);
+  background: rgba(226, 200, 149, 0.14);
+  color: #f6eedc;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.18s ease;
 }
 
 .back-front-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(226, 200, 149, 0.25);
+  border-color: #e2c895;
   color: #fff;
 }
 
 .admin-header {
-  height: 66px;
-  background: rgba(255, 253, 249, 0.9);
+  min-height: 66px;
+  height: auto;
+  background: rgba(255, 253, 249, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  gap: 12px;
+  padding: 10px 24px;
+  flex-wrap: wrap;
+}
+
+.header-left {
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .admin-title {
@@ -253,7 +269,13 @@ async function handleLogout() {
 }
 
 .admin-user-bar {
-  gap: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.header-home-btn {
+  font-weight: 600;
 }
 
 .admin-chip {
@@ -308,7 +330,10 @@ async function handleLogout() {
     display: none;
   }
   .admin-header {
-    padding: 0 14px;
+    padding: 10px 14px;
+  }
+  .chip-name {
+    display: none;
   }
   .admin-main {
     padding: 14px;

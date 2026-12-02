@@ -26,14 +26,32 @@
       </div>
     </div>
 
-    <p class="review-content">{{ review.content }}</p>
+    <p class="review-content" :class="{ collapsed: isLongCollapse && !expanded }">
+      {{ review.content }}
+    </p>
+    <button
+      v-if="isLongCollapse"
+      type="button"
+      class="expand-btn"
+      @click="expanded = !expanded"
+    >
+      {{ expanded ? '收起全文' : '展开全文' }}
+    </button>
 
     <div class="review-actions">
       <button type="button" class="pill-action" :class="{ liked: review.liked }" @click="toggleLike">
         <el-icon><StarFilled v-if="review.liked" /><Star v-else /></el-icon>
         <span>{{ review.likeCount || 0 }} 有用</span>
       </button>
-      <button type="button" class="pill-action" :class="{ open: replyOpen }" @click="replyOpen = !replyOpen">
+      <router-link
+        v-if="disableReply"
+        :to="`/books/${review.bookId}#reviews`"
+        class="pill-action link-action"
+      >
+        <el-icon><ChatDotRound /></el-icon>
+        <span>{{ review.replyCount || 0 }} 回复 · 前往书评区 →</span>
+      </router-link>
+      <button v-else type="button" class="pill-action" :class="{ open: replyOpen }" @click="toggleReplyBox">
         <el-icon><ChatDotRound /></el-icon>
         <span>{{ review.replyCount || 0 }} 回复</span>
       </button>
@@ -41,6 +59,7 @@
         <el-button v-if="store.isAdmin" text size="small" type="warning" @click="toggleFeatured">
           {{ review.featured === 1 ? '取消加精' : '加精' }}
         </el-button>
+        <el-button v-if="canEdit" text size="small" type="primary" @click="openEdit">编辑</el-button>
         <el-button v-if="canManage" text size="small" type="danger" @click="remove">删除</el-button>
         <el-button v-if="store.isLogin && review.userId !== store.userInfo?.id" text size="small" @click="reportVisible = true">
           举报
@@ -48,7 +67,7 @@
       </div>
     </div>
 
-    <div v-if="replyOpen" class="reply-box">
+    <div v-if="!disableReply && replyOpen" class="reply-box">
       <div v-if="review.replies && review.replies.length" class="reply-list">
         <div v-for="reply in review.replies" :key="reply.id" class="reply-row">
           <div class="reply-main">
@@ -101,22 +120,44 @@
       :target-id="review.id"
       :target-title="review.content.slice(0, 30)"
     />
+
+    <el-dialog v-model="editVisible" title="编辑书评" width="500px">
+      <el-form label-position="top">
+        <el-form-item label="评分">
+          <el-rate v-model="editForm.score" show-text :texts="['很差', '较差', '还行', '推荐', '力荐']" />
+        </el-form-item>
+        <el-form-item label="书评内容">
+          <el-input
+            v-model="editForm.content"
+            type="textarea"
+            :rows="5"
+            maxlength="5000"
+            show-word-limit
+            placeholder="请输入 5-5000 字书评内容"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button round @click="editVisible = false">取消</el-button>
+        <el-button round type="primary" :loading="editSaving" @click="submitEdit">保存修改</el-button>
+      </template>
+    </el-dialog>
   </article>
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ReportDialog from './ReportDialog.vue'
 import { setReviewFeatured } from '@/api/admin'
-import { deleteReview, deleteReviewReply, getReviewReplies, likeReview, replyReview } from '@/api/review'
+import { deleteReview, deleteReviewReply, getReviewReplies, likeReview, replyReview, updateReview } from '@/api/review'
 import { useUserStore } from '@/stores/user'
 import { firstChar, timeAgo } from '@/utils/format'
 import type { Review, ReviewReply } from '@/types'
 
 const props = withDefaults(
-  defineProps<{ review: Review; showBook?: boolean; canManage?: boolean }>(),
-  { showBook: false, canManage: false }
+  defineProps<{ review: Review; showBook?: boolean; canManage?: boolean; disableReply?: boolean }>(),
+  { showBook: false, canManage: false, disableReply: false }
 )
 const emit = defineEmits<{ updated: []; deleted: [] }>()
 
@@ -127,6 +168,49 @@ const replying = ref(false)
 const replyTarget = ref<ReviewReply | null>(null)
 const replyInputRef = ref<any>(null)
 const reportVisible = ref(false)
+const expanded = ref(false)
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editForm = reactive({ score: 5, content: '' })
+
+const isLongCollapse = computed(() => (props.review.content?.length || 0) > 400)
+const canEdit = computed(() => store.isLogin && props.review.userId === store.userInfo?.id)
+
+async function toggleReplyBox() {
+  replyOpen.value = !replyOpen.value
+  if (replyOpen.value && props.review.replies === undefined) {
+    props.review.replies = await getReviewReplies(props.review.id)
+  }
+}
+
+function openEdit() {
+  editForm.score = props.review.score
+  editForm.content = props.review.content
+  editVisible.value = true
+}
+
+async function submitEdit() {
+  const content = editForm.content.trim()
+  if (content.length < 5) {
+    ElMessage.warning('书评内容至少 5 个字')
+    return
+  }
+  editSaving.value = true
+  try {
+    await updateReview(props.review.id, {
+      bookId: props.review.bookId,
+      score: editForm.score,
+      content
+    })
+    props.review.score = editForm.score
+    props.review.content = content
+    editVisible.value = false
+    ElMessage.success('书评已更新')
+    emit('updated')
+  } finally {
+    editSaving.value = false
+  }
+}
 
 async function toggleLike() {
   if (!store.isLogin) {
@@ -261,12 +345,38 @@ async function removeReply(replyId: number) {
 }
 
 .review-content {
-  margin: 14px 0 12px;
+  margin: 14px 0 10px;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
   line-height: 1.95;
   color: var(--ink-soft);
   font-size: 14.5px;
+}
+
+.review-content.collapsed {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.expand-btn {
+  border: none;
+  background: transparent;
+  padding: 0 0 10px;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.expand-btn:hover {
+  text-decoration: underline;
+}
+
+.link-action {
+  color: var(--primary-deep);
 }
 
 .review-actions {
@@ -341,7 +451,7 @@ async function removeReply(replyId: number) {
 
 .reply-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
@@ -352,6 +462,8 @@ async function removeReply(replyId: number) {
   flex: 1;
   min-width: 0;
   line-height: 1.65;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .reply-name {
@@ -361,6 +473,8 @@ async function removeReply(replyId: number) {
 
 .reply-text {
   color: var(--ink-soft);
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .reply-time {

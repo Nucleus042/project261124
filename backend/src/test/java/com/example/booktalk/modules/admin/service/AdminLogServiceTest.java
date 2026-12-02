@@ -22,6 +22,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,5 +69,22 @@ class AdminLogServiceTest {
         assertThat(res.getRecords()).hasSize(1);
         assertThat(res.getRecords().get(0).getAdminNickname()).isEqualTo("平台管理员");
         assertThat(res.getRecords().get(0).getAdminUsername()).isEqualTo("admin");
+    }
+
+    @Test
+    void pageFiltersByAdminAccountAndReturnsEmptyWhenNoUserMatches() {
+        when(userService.findIdsByAccount("nonexistent")).thenReturn(List.of());
+        PageResult<OperationLogVO> empty = adminLogService.page(new PageQuery(), null, null, "nonexistent");
+        assertThat(empty.getTotal()).isZero();
+        assertThat(empty.getRecords()).isEmpty();
+        verify(operationLogMapper, never()).selectPage(any(), any());
+
+        when(userService.findIdsByAccount("admin")).thenReturn(List.of(1L));
+        Page<OperationLog> mpPage = new Page<>(1, 10, 0);
+        mpPage.setRecords(List.of());
+        when(operationLogMapper.selectPage(any(), any())).thenReturn(mpPage);
+
+        PageResult<OperationLogVO> res = adminLogService.page(new PageQuery(), null, null, "admin");
+        assertThat(res.getTotal()).isZero();
     }
 }

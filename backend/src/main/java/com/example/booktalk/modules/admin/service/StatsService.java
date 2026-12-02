@@ -62,6 +62,11 @@ public class StatsService {
     }
 
     public StatsVO stats() {
+        return stats("7d");
+    }
+
+    public StatsVO stats(String range) {
+        String normalizedRange = normalizeRange(range);
         StatsVO vo = new StatsVO();
         vo.setTotalUsers(count(userMapper.selectCount(null)));
         vo.setTotalBooks(count(bookMapper.selectCount(new LambdaQueryWrapper<Book>().eq(Book::getStatus, 1))));
@@ -81,9 +86,20 @@ public class StatsService {
         vo.setPendingReports(count(reportMapper.selectCount(new LambdaQueryWrapper<Report>()
                 .eq(Report::getStatus, 0))));
         vo.setHotBooks(bookService.hot(5));
-        vo.setWeeklyTrend(trend());
+        vo.setTrendRange(normalizedRange);
+        vo.setWeeklyTrend(trend(normalizedRange));
         vo.setCategoryStats(categoryDistribution());
         return vo;
+    }
+
+    private String normalizeRange(String range) {
+        if ("30d".equalsIgnoreCase(range)) {
+            return "30d";
+        }
+        if ("90d".equalsIgnoreCase(range)) {
+            return "90d";
+        }
+        return "7d";
     }
 
     private List<Map<String, Object>> categoryDistribution() {
@@ -109,9 +125,15 @@ public class StatsService {
         data.put("bookLists", count(bookListMapper.selectCount(new LambdaQueryWrapper<BookList>().eq(BookList::getIsPublic, 1))));
         return data;
     }
-    /** 近 7 天的用户、书评、帖子、书单新增量 */
-    private List<Map<String, Object>> trend() {
-        LocalDate start = LocalDate.now().minusDays(6);
+    /** 近 7 天 / 30 天 / 一季度（90 天按周汇总）的新增量趋势 */
+    private List<Map<String, Object>> trend(String range) {
+        int days = switch (range) {
+            case "30d" -> 30;
+            case "90d" -> 90;
+            default -> 7;
+        };
+        LocalDate end = LocalDate.now();
+        LocalDate start = end.minusDays(days - 1L);
         LocalDateTime startTime = start.atStartOfDay();
 
         Map<String, Long> users = daily(userMapper.selectMaps(new QueryWrapper<User>()
@@ -135,10 +157,42 @@ public class StatsService {
                 .groupBy("DATE(create_time)")));
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (int i = 0; i < 7; i++) {
+        if ("90d".equals(range)) {
+            LocalDate cursor = start;
+            while (!cursor.isAfter(end)) {
+                LocalDate bucketEnd = cursor.plusDays(6);
+                if (bucketEnd.isAfter(end)) {
+                    bucketEnd = end;
+                }
+                long u = 0;
+                long r = 0;
+                long p = 0;
+                long l = 0;
+                for (LocalDate d = cursor; !d.isAfter(bucketEnd); d = d.plusDays(1)) {
+                    String key = d.toString();
+                    u += users.getOrDefault(key, 0L);
+                    r += reviews.getOrDefault(key, 0L);
+                    p += posts.getOrDefault(key, 0L);
+                    l += bookLists.getOrDefault(key, 0L);
+                }
+                Map<String, Object> row = new HashMap<>();
+                row.put("date", cursor + " ~ " + bucketEnd);
+                row.put("label", cursor.toString().substring(5));
+                row.put("users", u);
+                row.put("reviews", r);
+                row.put("posts", p);
+                row.put("bookLists", l);
+                result.add(row);
+                cursor = bucketEnd.plusDays(1);
+            }
+            return result;
+        }
+
+        for (int i = 0; i < days; i++) {
             String date = start.plusDays(i).toString();
             Map<String, Object> row = new HashMap<>();
             row.put("date", date);
+            row.put("label", date.substring(5));
             row.put("users", users.getOrDefault(date, 0L));
             row.put("reviews", reviews.getOrDefault(date, 0L));
             row.put("posts", posts.getOrDefault(date, 0L));

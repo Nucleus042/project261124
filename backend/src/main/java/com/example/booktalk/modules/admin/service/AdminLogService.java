@@ -1,6 +1,7 @@
 package com.example.booktalk.modules.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.booktalk.common.PageQuery;
@@ -14,6 +15,8 @@ import com.example.booktalk.security.SecurityUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +56,10 @@ public class AdminLogService {
     }
 
     public PageResult<OperationLogVO> page(PageQuery query, String module, Long adminId) {
+        return page(query, module, adminId, null);
+    }
+
+    public PageResult<OperationLogVO> page(PageQuery query, String module, Long adminId, String adminAccount) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<OperationLog>()
                 .orderByDesc(OperationLog::getCreateTime)
                 .orderByDesc(OperationLog::getId);
@@ -61,6 +68,12 @@ public class AdminLogService {
         }
         if (adminId != null) {
             wrapper.eq(OperationLog::getAdminId, adminId);
+        } else if (StringUtils.isNotBlank(adminAccount)) {
+            List<Long> matchedIds = userService.findIdsByAccount(adminAccount);
+            if (matchedIds == null || matchedIds.isEmpty()) {
+                return PageResult.of(List.of(), 0, query.getCurrent(), query.getSize());
+            }
+            wrapper.in(OperationLog::getAdminId, matchedIds);
         }
         if (StringUtils.isNotBlank(query.getKeyword())) {
             String kw = query.getKeyword().trim();
@@ -91,5 +104,41 @@ public class AdminLogService {
             vos.add(vo);
         }
         return PageResult.of(vos, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    public List<Map<String, Object>> listOperators() {
+        Set<Long> ids = new LinkedHashSet<>();
+        List<User> adminUsers = userService.listAdminUsers();
+        if (adminUsers != null) {
+            for (User u : adminUsers) {
+                ids.add(u.getId());
+            }
+        }
+        List<Map<String, Object>> logAdminRows = operationLogMapper.selectMaps(
+                new QueryWrapper<OperationLog>().select("DISTINCT admin_id"));
+        if (logAdminRows != null) {
+            for (Map<String, Object> row : logAdminRows) {
+                Object val = row.get("admin_id");
+                if (val != null) {
+                    ids.add(Long.parseLong(val.toString()));
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, User> userMap = userService.mapByIds(ids);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Long id : ids) {
+            User user = userMap.get(id);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", id);
+            item.put("username", user == null ? "deleted#" + id : user.getUsername());
+            item.put("nickname", user == null ? "已注销管理员"
+                    : (StringUtils.isBlank(user.getNickname()) ? user.getUsername() : user.getNickname()));
+            item.put("role", user == null ? "user" : user.getRole());
+            result.add(item);
+        }
+        return result;
     }
 }

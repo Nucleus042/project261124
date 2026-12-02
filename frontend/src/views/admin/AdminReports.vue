@@ -47,12 +47,12 @@
             <span class="muted tiny">{{ row.handleResult || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" text @click="openDetail(row)">查看</el-button>
             <el-button v-if="row.status === 0" size="small" type="primary" @click="openHandle(row)">
               处理
             </el-button>
-            <span v-else class="muted tiny">已处理</span>
           </template>
         </el-table-column>
       </el-table>
@@ -69,12 +69,63 @@
       />
     </div>
 
-    <el-dialog v-model="handleVisible" title="处理举报" width="460px">
+    <el-dialog v-model="detailVisible" title="举报完整详情" width="600px">
+      <div v-if="detailItem" class="detail-box">
+        <div class="detail-meta">
+          <el-tag size="small" effect="plain">{{ detailItem.targetTypeName }}</el-tag>
+          <span>作者：<strong>{{ detailItem.targetOwnerName || '—' }}</strong></span>
+          <span>举报人：<strong>{{ detailItem.reporterName }}</strong></span>
+          <el-tag :type="statusOf(detailItem.status).type as any" size="small" effect="plain">
+            {{ statusOf(detailItem.status).label }}
+          </el-tag>
+        </div>
+
+        <div class="detail-block">
+          <div class="detail-label">举报对象标题 / 摘要</div>
+          <div class="detail-text">{{ detailItem.targetTitle || '—' }}</div>
+        </div>
+
+        <div class="detail-block">
+          <div class="detail-label">完整被举报内容</div>
+          <div class="detail-scroll">{{ detailItem.targetContent || detailItem.targetTitle || '（内容已删除或为空）' }}</div>
+        </div>
+
+        <div class="detail-block">
+          <div class="detail-label">完整举报理由</div>
+          <div class="detail-scroll compact">{{ detailItem.reason }}</div>
+        </div>
+
+        <div v-if="detailItem.handleResult" class="detail-block">
+          <div class="detail-label">处理结果</div>
+          <div class="detail-text">{{ detailItem.handleResult }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button v-if="targetJumpPath(detailItem)" plain @click="jumpToTarget(detailItem!)">
+          查看原页面
+        </el-button>
+        <el-button v-if="detailItem?.status === 0" type="primary" @click="switchToHandle">
+          立即处理
+        </el-button>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="handleVisible" title="处理举报" width="560px">
       <div v-if="handling" class="handle-info">
-        <p class="muted small">
-          {{ handling.targetTypeName }}：<strong>{{ handling.targetTitle }}</strong>
-        </p>
-        <p class="muted small">举报理由：{{ handling.reason }}</p>
+        <div class="detail-meta">
+          <el-tag size="small" effect="plain">{{ handling.targetTypeName }}</el-tag>
+          <span class="muted small">作者：{{ handling.targetOwnerName || '—' }}</span>
+          <span class="muted small">举报人：{{ handling.reporterName }}</span>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">完整被举报内容</div>
+          <div class="detail-scroll">{{ handling.targetContent || handling.targetTitle || '（内容已删除或为空）' }}</div>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">举报理由</div>
+          <div class="detail-scroll compact">{{ handling.reason }}</div>
+        </div>
       </div>
       <el-form label-position="top">
         <el-form-item label="处理结果">
@@ -83,6 +134,16 @@
             <el-radio :value="2">驳回举报</el-radio>
           </el-radio-group>
         </el-form-item>
+        <template v-if="handleForm.status === 1">
+          <el-form-item label="下架违规内容">
+            <el-switch v-model="handleForm.deleteContent" />
+            <span class="muted tiny delete-tip">默认开启：成立后将删除该{{ handling?.targetTypeName }}</span>
+          </el-form-item>
+          <el-form-item label="扣除被举报人积分">
+            <el-input-number v-model="handleForm.deductPoints" :min="0" :max="100" :step="5" />
+            <span class="muted tiny delete-tip">默认扣 10 分，0 表示不扣分，最低保底 0 分</span>
+          </el-form-item>
+        </template>
         <el-form-item label="处理说明">
           <el-input
             v-model="handleForm.handleResult"
@@ -90,12 +151,8 @@
             :rows="3"
             maxlength="255"
             show-word-limit
-            placeholder="记录处理说明，便于追溯"
+            placeholder="选填；留空将自动生成处置结果说明"
           />
-        </el-form-item>
-        <el-form-item v-if="handleForm.status === 1" label="同时下架被举报内容">
-          <el-switch v-model="handleForm.deleteContent" />
-          <span class="muted tiny delete-tip">开启后将删除该{{ handling?.targetTypeName }}</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -108,11 +165,13 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getAdminReports, handleReport } from '@/api/admin'
 import { formatDate, reportStatus } from '@/utils/format'
 import type { ReportItem } from '@/types'
 
+const router = useRouter()
 const records = ref<ReportItem[]>([])
 const total = ref(0)
 const current = ref(1)
@@ -121,13 +180,42 @@ const statusFilter = ref<number | undefined>(0)
 const typeFilter = ref<string | undefined>(undefined)
 const loading = ref(false)
 
+const detailVisible = ref(false)
+const detailItem = ref<ReportItem | null>(null)
 const handleVisible = ref(false)
 const handling = ref<ReportItem | null>(null)
 const saving = ref(false)
-const handleForm = reactive({ status: 1, handleResult: '', deleteContent: false })
+const handleForm = reactive({ status: 1, handleResult: '', deleteContent: true, deductPoints: 10 })
 
 function statusOf(status: number) {
   return reportStatus[status] || { label: '未知', type: 'info' }
+}
+
+function targetJumpPath(item: ReportItem | null) {
+  if (!item) return ''
+  if (item.targetType === 'post') return `/posts/${item.targetId}`
+  if (item.targetType === 'book_list') return `/booklists/${item.targetId}`
+  if (item.targetType === 'review' && item.targetBookId) return `/books/${item.targetBookId}#reviews`
+  return ''
+}
+
+function jumpToTarget(item: ReportItem) {
+  const path = targetJumpPath(item)
+  if (!path) return
+  detailVisible.value = false
+  router.push(path)
+}
+
+function openDetail(row: ReportItem) {
+  detailItem.value = row
+  detailVisible.value = true
+}
+
+function switchToHandle() {
+  if (!detailItem.value) return
+  const row = detailItem.value
+  detailVisible.value = false
+  openHandle(row)
 }
 
 async function load() {
@@ -160,7 +248,8 @@ function openHandle(row: ReportItem) {
   handling.value = row
   handleForm.status = 1
   handleForm.handleResult = ''
-  handleForm.deleteContent = false
+  handleForm.deleteContent = true
+  handleForm.deductPoints = 10
   handleVisible.value = true
 }
 
@@ -171,7 +260,8 @@ async function submitHandle() {
     await handleReport(handling.value.id, {
       status: handleForm.status,
       handleResult: handleForm.handleResult || undefined,
-      deleteContent: handleForm.status === 1 && handleForm.deleteContent
+      deleteContent: handleForm.status === 1 && handleForm.deleteContent,
+      deductPoints: handleForm.status === 1 ? handleForm.deductPoints : 0
     })
     ElMessage.success('处理完成')
     handleVisible.value = false
@@ -213,8 +303,54 @@ onMounted(load)
   margin-top: 16px;
 }
 
-.handle-info p {
-  margin: 0 0 8px;
+.handle-info {
+  margin-bottom: 14px;
+}
+
+.detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.detail-block {
+  margin-bottom: 12px;
+}
+
+.detail-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.detail-text {
+  font-size: 13.5px;
+  color: var(--ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.detail-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.detail-scroll.compact {
+  max-height: 110px;
 }
 
 .delete-tip {

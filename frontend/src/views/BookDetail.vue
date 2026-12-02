@@ -111,7 +111,7 @@
 
     <!-- 双栏内容区：书评主栏 + 书单侧栏 -->
     <div class="detail-grid">
-      <section class="review-section">
+      <section id="reviews" ref="reviewSectionRef" class="review-section">
         <div class="section-head">
           <div>
             <span class="section-kicker">BOOK REVIEWS</span>
@@ -136,7 +136,7 @@
                 </el-avatar>
                 <div>
                   <strong>{{ store.displayName }}</strong>
-                  <div class="muted tiny">{{ myReview ? '你已评价过本书，可继续修改' : '来给这本书打个分' }}</div>
+                  <div class="muted tiny">写下新的阅读感受，同一本书可多次发表书评</div>
                 </div>
               </div>
               <el-rate v-model="reviewForm.score" show-text :texts="['很差', '较差', '还行', '推荐', '力荐']" />
@@ -152,7 +152,7 @@
               class="review-input"
             />
             <div class="flex-between wrap">
-              <span class="muted tiny">内容需 5-5000 字，同一本书可随时修改自己的书评</span>
+              <span class="muted tiny">内容需 5-5000 字，支持发表多条书评，每本书首次发评可获积分</span>
               <el-button
                 v-if="store.isLogin"
                 type="primary"
@@ -160,7 +160,7 @@
                 :loading="submitting"
                 @click="submitReview"
               >
-                {{ myReview ? '更新书评' : '发表书评' }}
+                发表书评
               </el-button>
               <el-button v-else type="primary" round @click="router.push('/login')">去登录写评</el-button>
             </div>
@@ -222,23 +222,73 @@
       </aside>
     </div>
 
-    <el-dialog v-model="listDialog" title="加入书单" width="440px">
+    <el-dialog v-model="listDialog" title="加入书单" width="460px">
       <el-form label-position="top">
-        <el-form-item label="选择书单">
-          <el-select v-model="selectedListId" placeholder="请选择我的书单" style="width: 100%">
-            <el-option v-for="list in myLists" :key="list.id" :label="list.title" :value="list.id" />
-          </el-select>
-        </el-form-item>
+        <template v-if="!quickCreateMode && myLists.length">
+          <el-form-item label="选择书单">
+            <div class="flex" style="width: 100%">
+              <el-select v-model="selectedListId" placeholder="请选择我的书单" style="flex: 1">
+                <el-option v-for="list in myLists" :key="list.id" :label="list.title" :value="list.id" />
+              </el-select>
+              <el-button round plain @click="quickCreateMode = true">+ 新建书单</el-button>
+            </div>
+          </el-form-item>
+        </template>
+
+        <template v-else>
+          <el-alert
+            v-if="!myLists.length"
+            type="info"
+            :closable="false"
+            title="你还没有书单，可在此快捷创建并直接收录本书"
+            style="margin-bottom: 14px"
+          />
+          <div v-else class="flex-between" style="margin-bottom: 10px">
+            <span class="small"><strong>快捷创建新书单</strong></span>
+            <el-button text size="small" @click="quickCreateMode = false">返回选择已有书单</el-button>
+          </div>
+          <el-form-item label="书单名称" required>
+            <el-input v-model="quickListForm.title" maxlength="100" show-word-limit placeholder="例如：近期私藏书单" />
+          </el-form-item>
+          <el-form-item label="书单简介（选填）">
+            <el-input
+              v-model="quickListForm.description"
+              type="textarea"
+              :rows="2"
+              maxlength="500"
+              placeholder="简要说明书单主题"
+            />
+          </el-form-item>
+          <el-form-item label="可见性">
+            <el-switch v-model="quickListForm.publicList" active-text="公开" inactive-text="私密" />
+          </el-form-item>
+        </template>
+
         <el-form-item label="推荐语（选填）">
           <el-input v-model="listNote" maxlength="255" placeholder="为什么把这本书放进书单？" />
         </el-form-item>
-        <el-alert v-if="!myLists.length" type="info" :closable="false" title="你还没有书单">
-          <router-link to="/booklists" class="muted small">去书单广场创建一个 →</router-link>
-        </el-alert>
       </el-form>
       <template #footer>
         <el-button round @click="listDialog = false">取消</el-button>
-        <el-button round type="primary" :disabled="!selectedListId" @click="addToList">加入</el-button>
+        <el-button
+          v-if="quickCreateMode || !myLists.length"
+          round
+          type="primary"
+          :loading="listSubmitting"
+          @click="createAndAddToList"
+        >
+          创建并加入
+        </el-button>
+        <el-button
+          v-else
+          round
+          type="primary"
+          :disabled="!selectedListId"
+          :loading="listSubmitting"
+          @click="addToList"
+        >
+          加入
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -249,14 +299,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import BookCover from '@/components/BookCover.vue'
 import ReviewItem from '@/components/ReviewItem.vue'
 import { getBook } from '@/api/book'
-import { getMyBookReview, getReviews, saveReview } from '@/api/review'
-import { getBookLists, getMyBookLists, addBookToBookList } from '@/api/booklist'
+import { getReviews, saveReview } from '@/api/review'
+import { createBookList, getBookLists, getMyBookLists, addBookToBookList } from '@/api/booklist'
 import { removeMark, setMark } from '@/api/mark'
 import { useUserStore } from '@/stores/user'
 import { coverAccent, firstChar, formatDate, isSafeHttpUrl, markText } from '@/utils/format'
@@ -269,7 +319,6 @@ const store = useUserStore()
 const book = ref<BookDetail | null>(null)
 const loading = ref(true)
 const reviews = ref<Review[]>([])
-const myReview = ref<Review | null>(null)
 const reviewTotal = ref(0)
 const reviewPage = ref(1)
 const reviewSize = 5
@@ -277,12 +326,16 @@ const reviewSort = ref('time')
 const reviewLoading = ref(false)
 const submitting = ref(false)
 const reviewForm = reactive({ score: 5, content: '' })
+const reviewSectionRef = ref<HTMLElement | null>(null)
 
 const lists = ref<BookList[]>([])
 const listDialog = ref(false)
 const myLists = ref<BookList[]>([])
 const selectedListId = ref<number | undefined>(undefined)
 const listNote = ref('')
+const quickCreateMode = ref(false)
+const listSubmitting = ref(false)
+const quickListForm = reactive({ title: '', description: '', publicList: true })
 
 const bookId = computed(() => Number(route.params.id))
 
@@ -307,25 +360,9 @@ async function loadBook() {
   }
 }
 
-async function loadMyReview() {
-  if (!store.isLogin) {
-    myReview.value = null
-    return
-  }
-  const mine = await getMyBookReview(bookId.value)
-  myReview.value = mine
-  if (mine) {
-    reviewForm.score = mine.score
-    reviewForm.content = mine.content
-  } else {
-    reviewForm.score = 5
-    reviewForm.content = ''
-  }
-}
-
 async function reloadReviews() {
   reviewPage.value = 1
-  await loadReviews()
+  await Promise.all([loadReviews(), loadBook()])
 }
 
 async function loadReviews() {
@@ -373,17 +410,19 @@ async function submitReview() {
   }
   submitting.value = true
   try {
-    const isUpdating = !!myReview.value
     await saveReview({ bookId: bookId.value, score: reviewForm.score, content: reviewForm.content.trim() })
-    ElMessage.success(isUpdating ? '书评已更新' : '书评发表成功')
-    await Promise.all([loadReviews(), loadMyReview(), loadBook()])
+    ElMessage.success('书评发表成功')
+    reviewForm.score = 5
+    reviewForm.content = ''
+    reviewPage.value = 1
+    await Promise.all([loadReviews(), loadBook()])
   } finally {
     submitting.value = false
   }
 }
 
 async function onReviewDeleted() {
-  await Promise.all([loadReviews(), loadMyReview(), loadBook()])
+  await Promise.all([loadReviews(), loadBook()])
 }
 
 async function openListDialog() {
@@ -395,15 +434,46 @@ async function openListDialog() {
   myLists.value = data.records
   selectedListId.value = data.records[0]?.id
   listNote.value = ''
+  quickCreateMode.value = data.records.length === 0
+  quickListForm.title = ''
+  quickListForm.description = ''
+  quickListForm.publicList = true
   listDialog.value = true
 }
 
 async function addToList() {
   if (!selectedListId.value) return
-  await addBookToBookList(selectedListId.value, { bookId: bookId.value, note: listNote.value || undefined })
-  ElMessage.success('已加入书单')
-  listDialog.value = false
-  await Promise.all([loadLists(), loadBook()])
+  listSubmitting.value = true
+  try {
+    await addBookToBookList(selectedListId.value, { bookId: bookId.value, note: listNote.value || undefined })
+    ElMessage.success('已加入书单')
+    listDialog.value = false
+    await Promise.all([loadLists(), loadBook()])
+  } finally {
+    listSubmitting.value = false
+  }
+}
+
+async function createAndAddToList() {
+  const title = quickListForm.title.trim()
+  if (!title) {
+    ElMessage.warning('请输入书单名称')
+    return
+  }
+  listSubmitting.value = true
+  try {
+    const newListId = await createBookList({
+      title,
+      description: quickListForm.description.trim() || undefined,
+      isPublic: quickListForm.publicList ? 1 : 0
+    })
+    await addBookToBookList(newListId, { bookId: bookId.value, note: listNote.value || undefined })
+    ElMessage.success('已创建书单并加入')
+    listDialog.value = false
+    await Promise.all([loadLists(), loadBook()])
+  } finally {
+    listSubmitting.value = false
+  }
 }
 
 async function loadLists() {
@@ -413,7 +483,11 @@ async function loadLists() {
 
 async function loadAll() {
   await loadBook()
-  await Promise.all([loadReviews(), loadMyReview(), loadLists()])
+  await Promise.all([loadReviews(), loadLists()])
+  if (route.hash === '#reviews') {
+    await nextTick()
+    reviewSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 
 watch(

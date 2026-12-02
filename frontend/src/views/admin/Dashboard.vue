@@ -53,20 +53,38 @@
       </section>
 
       <section class="card pad">
-        <div class="flex-between panel-head">
-          <h3 class="panel-title">近 7 日新增趋势</h3>
-          <span class="muted tiny">用户 / 书评 / 帖子 / 书单</span>
+        <div class="flex-between panel-head wrap">
+          <div>
+            <h3 class="panel-title">{{ trendTitle }}</h3>
+            <span class="muted tiny">{{ trendSubtitle }}</span>
+          </div>
+          <el-radio-group v-model="trendRange" size="small" @change="loadStats">
+            <el-radio-button value="7d">近 7 天</el-radio-button>
+            <el-radio-button value="30d">近 30 天</el-radio-button>
+            <el-radio-button value="90d">近一季度</el-radio-button>
+          </el-radio-group>
         </div>
-        <div class="trend-wrap">
-          <div class="trend">
-            <div v-for="point in stats?.weeklyTrend || []" :key="point.date" class="trend-col">
+        <div class="trend-summary">
+          <span>用户 +{{ trendSums.users }}</span>
+          <span>书评 +{{ trendSums.reviews }}</span>
+          <span>帖子 +{{ trendSums.posts }}</span>
+          <span>书单 +{{ trendSums.bookLists }}</span>
+        </div>
+        <div class="trend-wrap" :class="{ scrollable: trendPoints.length > 14 }">
+          <div class="trend" :class="{ wide: trendPoints.length > 14 }">
+            <div
+              v-for="(point, index) in trendPoints"
+              :key="point.date"
+              class="trend-col"
+              :title="`${point.date}\n用户 ${point.users} · 书评 ${point.reviews} · 帖子 ${point.posts} · 书单 ${point.bookLists || 0}`"
+            >
               <div class="bars">
-                <div class="bar users" :style="{ height: barHeight(point.users) }" :title="`用户 ${point.users}`"></div>
-                <div class="bar reviews" :style="{ height: barHeight(point.reviews) }" :title="`书评 ${point.reviews}`"></div>
-                <div class="bar posts" :style="{ height: barHeight(point.posts) }" :title="`帖子 ${point.posts}`"></div>
-                <div class="bar lists" :style="{ height: barHeight(point.bookLists || 0) }" :title="`书单 ${point.bookLists || 0}`"></div>
+                <div class="bar users" :style="{ height: barHeight(point.users) }"></div>
+                <div class="bar reviews" :style="{ height: barHeight(point.reviews) }"></div>
+                <div class="bar posts" :style="{ height: barHeight(point.posts) }"></div>
+                <div class="bar lists" :style="{ height: barHeight(point.bookLists || 0) }"></div>
               </div>
-              <span class="muted tiny">{{ point.date.slice(5) }}</span>
+              <span class="muted tiny x-label">{{ showXLabel(index) ? (point.label || point.date.slice(5)) : '' }}</span>
             </div>
           </div>
         </div>
@@ -130,6 +148,32 @@ import type { Stats } from '@/types'
 const router = useRouter()
 const stats = ref<Stats | null>(null)
 const loading = ref(false)
+const trendRange = ref<'7d' | '30d' | '90d'>('7d')
+
+const trendPoints = computed(() => stats.value?.weeklyTrend || [])
+
+const trendTitle = computed(() => {
+  if (trendRange.value === '30d') return '近 30 日新增趋势'
+  if (trendRange.value === '90d') return '近一季度新增趋势'
+  return '近 7 日新增趋势'
+})
+
+const trendSubtitle = computed(() =>
+  trendRange.value === '90d' ? '近 90 天按周汇总（用户 / 书评 / 帖子 / 书单）' : '按日统计（用户 / 书评 / 帖子 / 书单）'
+)
+
+const trendSums = computed(() => {
+  return trendPoints.value.reduce(
+    (acc, p) => {
+      acc.users += p.users || 0
+      acc.reviews += p.reviews || 0
+      acc.posts += p.posts || 0
+      acc.bookLists += p.bookLists || 0
+      return acc
+    },
+    { users: 0, reviews: 0, posts: 0, bookLists: 0 }
+  )
+})
 
 const cards = computed(() => [
   { label: '注册用户', value: stats.value?.totalUsers ?? 0, icon: 'User', bg: '#e6f0ec', color: '#245c4f' },
@@ -156,18 +200,26 @@ function barHeight(value: number) {
   return `${Math.max(4, (value / maxTrend.value) * 100)}%`
 }
 
+function showXLabel(index: number) {
+  const len = trendPoints.value.length
+  if (len <= 14) return true
+  return index % 5 === 0 || index === len - 1
+}
+
 function catBarWidth(count: number) {
   return `${Math.max(4, Math.round((count / maxCatCount.value) * 100))}%`
 }
 
-onMounted(async () => {
+async function loadStats() {
   loading.value = true
   try {
-    stats.value = await getStats()
+    stats.value = await getStats(trendRange.value)
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadStats)
 </script>
 
 <style scoped>
@@ -251,6 +303,15 @@ onMounted(async () => {
   margin: 2px 0 0;
 }
 
+.trend-summary {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
 .trend-wrap {
   padding: 10px 8px 4px;
   border-radius: 12px;
@@ -266,6 +327,10 @@ onMounted(async () => {
   border: 1px solid var(--line);
 }
 
+.trend-wrap.scrollable {
+  overflow-x: auto;
+}
+
 .trend {
   display: flex;
   align-items: flex-end;
@@ -275,13 +340,25 @@ onMounted(async () => {
   padding-top: 8px;
 }
 
+.trend.wide {
+  min-width: 720px;
+  gap: 4px;
+}
+
 .trend-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   flex: 1;
+  min-width: 18px;
   height: 100%;
+}
+
+.x-label {
+  height: 16px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .bars {

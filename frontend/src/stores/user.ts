@@ -23,6 +23,7 @@ export const useUserStore = defineStore('user', {
   getters: {
     isLogin: (state) => !!state.token,
     isAdmin: (state) => !!state.userInfo?.admin,
+    isSuperAdmin: (state) => !!state.userInfo?.superAdmin || state.userInfo?.role === 'super_admin',
     displayName: (state) => state.userInfo?.nickname || state.userInfo?.username || ''
   },
   actions: {

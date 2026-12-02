@@ -41,7 +41,14 @@ public class StpInterfaceImpl implements StpInterface {
         Arrays.stream(user.getRole().split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .forEach(roles::add);
+                .forEach(role -> {
+                    if (!roles.contains(role)) {
+                        roles.add(role);
+                    }
+                    if ("super_admin".equals(role) && !roles.contains("admin")) {
+                        roles.add("admin");
+                    }
+                });
         return roles;
     }
 }

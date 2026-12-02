@@ -28,6 +28,7 @@ export interface UserInfo {
   nextLevelPoints?: number | null
   createTime?: string
   admin: boolean
+  superAdmin?: boolean
 }
 
 export interface Category {
@@ -219,6 +220,8 @@ export interface ReportItem {
   targetTypeName: string
   targetId: number
   targetTitle: string
+  targetContent?: string
+  targetBookId?: number
   targetOwnerId?: number
   targetOwnerName?: string
   reason: string
@@ -230,6 +233,7 @@ export interface ReportItem {
 
 export interface TrendPoint {
   date: string
+  label?: string
   users: number
   reviews: number
   posts: number
@@ -254,8 +258,16 @@ export interface Stats {
   pendingRecommends: number
   pendingReports: number
   hotBooks: Book[]
+  trendRange?: string
   weeklyTrend: TrendPoint[]
   categoryStats?: CategoryStat[]
+}
+
+export interface AdminOperator {
+  id: number
+  username: string
+  nickname: string
+  role: string
 }
 
 export interface OperationLog {
@@ -308,6 +320,7 @@ export interface PublicUser {
   levelName: string
   createTime?: string
   admin: boolean
+  superAdmin?: boolean
   followerCount: number
   followingCount: number
   reviewCount: number

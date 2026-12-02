@@ -16,6 +16,7 @@ import com.example.booktalk.modules.forum.entity.Post;
 import com.example.booktalk.modules.forum.mapper.PostMapper;
 import com.example.booktalk.modules.forum.service.ForumService;
 import com.example.booktalk.modules.message.service.NotificationService;
+import com.example.booktalk.modules.point.service.PointService;
 import com.example.booktalk.modules.report.dto.ReportDTO;
 import com.example.booktalk.modules.report.dto.ReportHandleDTO;
 import com.example.booktalk.modules.report.entity.Report;
@@ -54,12 +55,14 @@ public class ReportService {
     private final AdminLogService adminLogService;
     private final ContentGuard contentGuard;
     private final NotificationService notificationService;
+    private final PointService pointService;
 
     public ReportService(ReportMapper reportMapper, ReviewMapper reviewMapper, PostMapper postMapper,
                          BookListMapper bookListMapper, UserService userService,
                          ReviewService reviewService, ForumService forumService,
                          BookListService bookListService, AdminLogService adminLogService,
-                         ContentGuard contentGuard, NotificationService notificationService) {
+                         ContentGuard contentGuard, NotificationService notificationService,
+                         PointService pointService) {
         this.reportMapper = reportMapper;
         this.reviewMapper = reviewMapper;
         this.postMapper = postMapper;
@@ -71,6 +74,7 @@ public class ReportService {
         this.adminLogService = adminLogService;
         this.contentGuard = contentGuard;
         this.notificationService = notificationService;
+        this.pointService = pointService;
     }
 
     @Transactional
@@ -154,14 +158,50 @@ public class ReportService {
         if (report.getStatus() != null && report.getStatus() != 0) {
             throw new BizException("该举报已处理");
         }
+        Long targetOwnerId = findTargetOwnerRaw(report.getTargetType(), report.getTargetId());
         boolean alreadyDeleted = false;
-        if (dto.getStatus() == 1 && Boolean.TRUE.equals(dto.getDeleteContent())) {
+        boolean shouldDelete = dto.getStatus() == 1
+                && (dto.getDeleteContent() == null || Boolean.TRUE.equals(dto.getDeleteContent()));
+        if (shouldDelete) {
             alreadyDeleted = deleteTargetIfExists(report.getTargetType(), report.getTargetId());
         }
-        String resultNote = dto.getHandleResult();
-        if (alreadyDeleted && StringUtils.isBlank(resultNote)) {
-            resultNote = "被举报内容已提前删除，举报已结案";
+        int actualDeduct = 0;
+        if (dto.getStatus() == 1 && targetOwnerId != null) {
+            int reqDeduct = dto.getDeductPoints() == null ? 0 : dto.getDeductPoints();
+            if (reqDeduct > 0) {
+                actualDeduct = pointService.deduct(
+                        targetOwnerId,
+                        "report_penalty",
+                        reqDeduct,
+                        report.getTargetType(),
+                        report.getTargetId(),
+                        "违规" + typeName(report.getTargetType()) + "被举报核实扣分"
+                );
+            }
         }
+
+        String resultNote = StringUtils.isBlank(dto.getHandleResult()) ? null : dto.getHandleResult().trim();
+        if (dto.getStatus() == 1) {
+            if (StringUtils.isBlank(resultNote)) {
+                List<String> parts = new ArrayList<>();
+                parts.add("举报成立");
+                if (alreadyDeleted) {
+                    parts.add("被举报内容已提前删除");
+                } else if (shouldDelete) {
+                    parts.add("已删除违规" + typeName(report.getTargetType()));
+                }
+                if (actualDeduct > 0) {
+                    parts.add("扣除积分 " + actualDeduct);
+                }
+                resultNote = String.join("，", parts);
+            } else if (actualDeduct > 0) {
+                resultNote = resultNote + "（扣分 " + actualDeduct + "）";
+            }
+        }
+        if (resultNote != null && resultNote.length() > 255) {
+            resultNote = resultNote.substring(0, 252) + "...";
+        }
+
         reportMapper.update(null, new LambdaUpdateWrapper<Report>()
                 .eq(Report::getId, id)
                 .set(Report::getStatus, dto.getStatus())
@@ -176,6 +216,36 @@ public class ReportService {
                 : (dto.getStatus() == 1 ? "感谢反馈，平台已依规处置相关内容" : "经核查暂不构成违规");
         notificationService.send(report.getReporterId(), SecurityUtils.userId(), "report",
                 title, msg, "report", id);
+        if (dto.getStatus() == 1 && targetOwnerId != null) {
+            List<String> penaltyParts = new ArrayList<>();
+            penaltyParts.add("你发布的" + typeName(report.getTargetType()) + "因违反社区规范被举报核实");
+            if (shouldDelete && !alreadyDeleted) {
+                penaltyParts.add("内容已删除");
+            }
+            if (actualDeduct > 0) {
+                penaltyParts.add("扣除积分 " + actualDeduct);
+            }
+            notificationService.send(targetOwnerId, SecurityUtils.userId(), "report",
+                    "内容违规处置通知", String.join("，", penaltyParts), "report", id);
+        }
+    }
+
+    private Long findTargetOwnerRaw(String type, Long targetId) {
+        return switch (type) {
+            case "review" -> {
+                Review review = reviewMapper.selectById(targetId);
+                yield review == null ? null : review.getUserId();
+            }
+            case "post" -> {
+                Post post = postMapper.selectById(targetId);
+                yield post == null ? null : post.getUserId();
+            }
+            case "book_list" -> {
+                BookList list = bookListMapper.selectById(targetId);
+                yield list == null ? null : list.getUserId();
+            }
+            default -> null;
+        };
     }
 
     private boolean deleteTargetIfExists(String type, Long targetId) {
@@ -275,6 +345,8 @@ public class ReportService {
             if (review != null) {
                 String content = review.getContent() == null ? "" : review.getContent();
                 vo.setTargetTitle(content.length() > 40 ? content.substring(0, 40) + "…" : content);
+                vo.setTargetContent(content);
+                vo.setTargetBookId(review.getBookId());
                 vo.setTargetOwnerId(review.getUserId());
                 vo.setTargetOwnerName(displayName(users.get(review.getUserId())));
             } else {
@@ -284,6 +356,7 @@ public class ReportService {
             Post post = postMap.get(targetId);
             if (post != null) {
                 vo.setTargetTitle(post.getTitle());
+                vo.setTargetContent(post.getContent());
                 vo.setTargetOwnerId(post.getUserId());
                 vo.setTargetOwnerName(displayName(users.get(post.getUserId())));
             } else {
@@ -293,6 +366,7 @@ public class ReportService {
             BookList list = listMap.get(targetId);
             if (list != null) {
                 vo.setTargetTitle(list.getTitle());
+                vo.setTargetContent(list.getDescription());
                 vo.setTargetOwnerId(list.getUserId());
                 vo.setTargetOwnerName(displayName(users.get(list.getUserId())));
             } else {
