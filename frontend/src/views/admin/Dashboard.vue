@@ -71,7 +71,13 @@
           <span>书单 +{{ trendSums.bookLists }}</span>
         </div>
         <div class="trend-wrap" :class="{ scrollable: trendPoints.length > 14 }">
-          <div class="trend" :class="{ wide: trendPoints.length > 14 }">
+          <div
+            class="trend"
+            :class="{
+              wide: trendPoints.length > 14,
+              medium: trendPoints.length > 7 && trendPoints.length <= 14
+            }"
+          >
             <div
               v-for="(point, index) in trendPoints"
               :key="point.date"
@@ -262,9 +268,13 @@ onMounted(loadStats)
 
 .grid-2 {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   gap: 18px;
   margin-bottom: 18px;
+}
+
+.grid-2 > section {
+  min-width: 0;
 }
 
 .panel-head {
@@ -313,6 +323,8 @@ onMounted(loadStats)
 }
 
 .trend-wrap {
+  max-width: 100%;
+  overflow-x: auto;
   padding: 10px 8px 4px;
   border-radius: 12px;
   background:
@@ -327,10 +339,6 @@ onMounted(loadStats)
   border: 1px solid var(--line);
 }
 
-.trend-wrap.scrollable {
-  overflow-x: auto;
-}
-
 .trend {
   display: flex;
   align-items: flex-end;
@@ -340,9 +348,45 @@ onMounted(loadStats)
   padding-top: 8px;
 }
 
+.trend.medium {
+  gap: 5px;
+}
+
+.trend.medium .bars {
+  gap: 2px;
+}
+
+.trend.medium .bar {
+  width: 5px;
+  border-radius: 3px 3px 0 0;
+}
+
 .trend.wide {
-  min-width: 720px;
-  gap: 4px;
+  min-width: 600px;
+  gap: 2px;
+  padding: 8px 10px 0;
+}
+
+.trend.wide .trend-col {
+  min-width: 18px;
+  flex: 1 0 18px;
+}
+
+.trend.wide .bars {
+  gap: 1px;
+}
+
+.trend.wide .bar {
+  width: 3px;
+  border-radius: 2px 2px 0 0;
+}
+
+.trend.wide .x-label {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  overflow: visible;
+  font-size: 10.5px;
 }
 
 .trend-col {
@@ -351,7 +395,7 @@ onMounted(loadStats)
   align-items: center;
   gap: 6px;
   flex: 1;
-  min-width: 18px;
+  min-width: 0;
   height: 100%;
 }
 

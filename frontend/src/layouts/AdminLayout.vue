@@ -60,7 +60,7 @@
       </div>
     </el-aside>
 
-    <el-container>
+    <el-container class="admin-body">
       <el-header class="admin-header">
         <div class="flex header-left">
           <h2 class="admin-title">{{ route.meta.title || '管理后台' }}</h2>
@@ -294,8 +294,13 @@ async function handleLogout() {
   font-size: 12px;
 }
 
+.admin-body {
+  min-width: 0;
+}
+
 .admin-main {
   padding: 24px;
+  min-width: 0;
 }
 
 @media (max-width: 900px) {
