@@ -3,8 +3,10 @@ backend/target/
 frontend/node_modules/
 frontend/dist/
 backend/uploads/
-docs/docx/
-docs/screenshots/
+# ignore all non-markdown files under docs/
+docs/**
+!docs/**/
+!docs/**/*.md
 
 # local secrets & overrides
 .env
